@@ -1,66 +1,20 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { pokemonAudio } from '../audio/PokemonAudioEngine';
 import { TYPE_COLORS } from '../engine/Gen5Data';
-import { ArenaGroundFloor, ArenaMidgroundBackdrop, ArenaSkyBackdrop } from '../graphics/ArenaBackdrop';
-import { MoveVfxCanvas } from '../graphics/MoveVfxCanvas';
+import { ArenaCanvasRenderer } from '../graphics/ArenaCanvasRenderer';
+import { ARENA_CONFIGS } from '../graphics/ArenaConfig';
+import { MoveVfxCanvas, type ActiveVfxTrigger } from '../graphics/MoveVfxCanvas';
 import { useBattleStore, type CalloutTone, type FloatingCallout } from '../store/useBattleStore';
 import type {
-  BattleArenaId,
   BoostStat,
   OpponentIntelSlot,
+  PlaybackSpeed,
   SideConditions,
   StatusId,
   VisualSidePokemon,
 } from '../types/battle';
 import { PokemonSprite } from './PokemonSprite';
-
-const ARENA_THEMES: Record<
-  BattleArenaId,
-  { sky: string; ground: string; platformFill: string; platformRim: string; label: string }
-> = {
-  grassland: {
-    sky: 'from-[#3a7ca5] via-[#6ba6c8] to-[#b5dcb8]',
-    ground: 'from-[#568c4d] to-[#34592e]',
-    platformFill: 'from-[#7bb65c] to-[#4e8537]',
-    platformRim: 'border-[#c5e898]/70',
-    label: 'Route 10 Meadow',
-  },
-  cave: {
-    sky: 'from-[#1d1c2b] via-[#2f2d44] to-[#4a4359]',
-    ground: 'from-[#3a3545] to-[#231f2b]',
-    platformFill: 'from-[#6c6478] to-[#423c4c]',
-    platformRim: 'border-[#7dd3fc]/45',
-    label: 'Chargestone Cavern',
-  },
-  city: {
-    sky: 'from-[#1e2c4f] via-[#34548a] to-[#7499c4]',
-    ground: 'from-[#3d4759] to-[#252c38]',
-    platformFill: 'from-[#6a768c] to-[#454f61]',
-    platformRim: 'border-[#cbd5e1]/55',
-    label: 'Skyarrow Bridge',
-  },
-  league: {
-    sky: 'from-[#1b1533] via-[#332663] to-[#573f8f]',
-    ground: 'from-[#2d254a] to-[#1a152e]',
-    platformFill: 'from-[#5f508f] to-[#392e5e]',
-    platformRim: 'border-[#c4b5fd]/55',
-    label: 'Unova League Hall',
-  },
-  desert: {
-    sky: 'from-[#8a512a] via-[#b87946] to-[#e0b879]',
-    ground: 'from-[#a87c49] to-[#6e4c28]',
-    platformFill: 'from-[#cf9e61] to-[#966a38]',
-    platformRim: 'border-[#fde68a]/60',
-    label: 'Relic Castle',
-  },
-  snow: {
-    sky: 'from-[#284b6e] via-[#5c86ad] to-[#b7d6ed]',
-    ground: 'from-[#9fc2db] to-[#6488a6]',
-    platformFill: 'from-[#d9eefc] to-[#8cb5d4]',
-    platformRim: 'border-white/75',
-    label: 'Dragonspiral Peak',
-  },
-};
 
 const STATUS_BADGES: Record<StatusId, { label: string; cls: string }> = {
   brn: { label: 'BRN', cls: 'bg-[#e05626] text-white border-[#fca583]' },
@@ -82,9 +36,27 @@ const STAT_SHORT: Record<BoostStat, string> = {
 };
 
 function getHpColor(pct: number): string {
-  if (pct > 50) return 'bg-[#22c55e]';
-  if (pct > 20) return 'bg-[#eab308]';
-  return 'bg-[#ef4444]';
+  if (pct > 50) return 'bg-[#22C55E]';
+  if (pct > 20) return 'bg-[#EAB308]';
+  return 'bg-[#EF4444]';
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return reduced;
 }
 
 const SideConditionBadges = memo(function SideConditionBadges({
@@ -106,7 +78,7 @@ const SideConditionBadges = memo(function SideConditionBadges({
   return (
     <div className={`flex flex-wrap gap-1 ${align === 'right' ? 'justify-end' : 'justify-start'}`}>
       {badges.map((b) => (
-        <span key={b.label} className={`rounded-sm border px-1.5 py-0.5 text-[10px] font-bold shadow ${b.cls}`}>
+        <span key={b.label} className={`rounded border px-1.5 py-0.5 text-[10px] font-bold shadow ${b.cls}`}>
           {b.label}
         </span>
       ))}
@@ -118,15 +90,48 @@ const HudPlate = memo(function HudPlate({
   mon,
   party,
   isPlayer,
+  speed,
+  reducedMotion,
   opponentIntel,
 }: {
   mon: VisualSidePokemon | null;
   party: Array<{ fainted: boolean; status: StatusId | null; hpPercent: number }>;
   isPlayer: boolean;
+  speed: PlaybackSpeed;
+  reducedMotion: boolean;
   opponentIntel?: OpponentIntelSlot[];
 }) {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const prevHpRef = useRef<number>(mon?.hpPercent ?? 100);
+  const prevSpeciesRef = useRef<string | null>(mon?.species ?? null);
+  const hpPct = mon ? Math.max(0, Math.min(100, mon.hpPercent)) : 0;
+
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar || !mon) return;
+
+    const speciesChanged = prevSpeciesRef.current !== mon.species;
+    const prevHp = speciesChanged ? hpPct : prevHpRef.current;
+    const drop = Math.max(0, prevHp - hpPct);
+
+    prevSpeciesRef.current = mon.species;
+    prevHpRef.current = hpPct;
+
+    if (speciesChanged || reducedMotion || speed === 'instant') {
+      bar.style.transitionDelay = '0ms';
+      bar.style.transitionDuration = reducedMotion ? '120ms' : '0ms';
+      bar.style.width = `${hpPct}%`;
+      return;
+    }
+
+    const delayMs = drop > 0 ? (speed === 'fast' ? 85 : 170) : 0;
+    const durationMs = Math.min(950, Math.max(220, Math.round((180 + drop * 8) * (speed === 'fast' ? 0.55 : 1))));
+    bar.style.transitionDelay = `${delayMs}ms`;
+    bar.style.transitionDuration = `${durationMs}ms`;
+    bar.style.width = `${hpPct}%`;
+  }, [mon, hpPct, speed, reducedMotion]);
+
   if (!mon) return null;
-  const hpPct = Math.max(0, Math.min(100, mon.hpPercent));
   const boostEntries = (Object.entries(mon.boosts) as Array<[BoostStat, number]>).filter(([, v]) => v !== 0);
   const statusBadge = mon.status ? STATUS_BADGES[mon.status] : null;
 
@@ -155,7 +160,7 @@ const HudPlate = memo(function HudPlate({
           {mon.types.map((t) => {
             const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
             return (
-              <span key={t} className={`rounded-sm px-1.5 py-0 text-[9px] font-bold uppercase ${tc.bg} ${tc.text}`}>
+              <span key={t} className={`rounded px-1.5 py-0 text-[10px] font-semibold uppercase ${tc.bg} ${tc.text}`}>
                 {t}
               </span>
             );
@@ -169,7 +174,7 @@ const HudPlate = memo(function HudPlate({
                 ? 'border-slate-600 bg-slate-800 opacity-45'
                 : slot.status
                   ? 'border-amber-200 bg-amber-400'
-                  : 'border-rose-200 bg-[#ef4444]'
+                  : 'border-rose-200 bg-[#EF4444]'
             }`;
             if (!intel) {
               return <span key={idx} className={dotClass} />;
@@ -182,18 +187,18 @@ const HudPlate = memo(function HudPlate({
             return (
               <div key={idx} className="group relative flex items-center justify-center" title={titleText}>
                 <span className={dotClass} />
-                <div className="pointer-events-none invisible group-hover:visible absolute left-1/2 top-full z-50 mt-1.5 w-44 -translate-x-1/2 rounded border border-[#3a4559] bg-[#0c1018]/95 p-2 text-[10px] text-slate-200 shadow-xl">
-                  <div className="flex items-center justify-between gap-1 font-bold text-white">
+                <div className="pointer-events-none invisible group-hover:visible absolute left-1/2 top-full z-50 mt-1.5 w-44 -translate-x-1/2 rounded-lg border border-[#263045] bg-[#131A26]/95 p-2 text-xs text-[#E6EAF2] shadow-xl">
+                  <div className="flex items-center justify-between gap-1 font-semibold">
                     <span className="truncate">{intel.species}</span>
-                    <span className="text-amber-300">Lv{intel.level}</span>
+                    <span className="text-[#8A94A8] tabular-nums">Lv.{intel.level}</span>
                   </div>
-                  <div className="mt-0.5 text-slate-400">
+                  <div className="mt-0.5 text-[11px] text-[#8A94A8]">
                     {intel.fainted ? 'Fainted' : `${Math.ceil(intel.hpPercent)}% HP`}
                     {intel.status ? ` · ${intel.status.toUpperCase()}` : ''}
                     {intel.knownItem ? ` · ${intel.knownItem}` : ''}
                   </div>
-                  {intel.knownAbility && <div className="text-sky-300">Ability: {intel.knownAbility}</div>}
-                  <div className="mt-1 border-t border-[#232c3b] pt-1 text-[9px] text-slate-300">{movesText}</div>
+                  {intel.knownAbility && <div className="text-[11px] text-sky-300">Ability: {intel.knownAbility}</div>}
+                  <div className="mt-1 border-t border-[#263045] pt-1 text-[11px] text-[#E6EAF2]">{movesText}</div>
                 </div>
               </div>
             );
@@ -201,18 +206,19 @@ const HudPlate = memo(function HudPlate({
         </div>
       </div>
 
-      {/* Gen 5 HP Track */}
-      <div className="mt-1 flex items-center gap-1.5">
-        <span className="rounded-sm bg-[#11151d] px-1 py-0.5 text-[9px] font-bold text-amber-400 border border-slate-600">
+      {/* Gen 5 Stepped / Post-Impact Proportional HP Bar */}
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <span className="rounded bg-[#0B0F17] px-1 py-0.5 text-[10px] font-bold text-[#F5B53F] border border-[#263045]">
           HP
         </span>
-        <div className="h-2 flex-1 overflow-hidden rounded-sm border border-slate-500 bg-[#0b0e14] p-[1px]">
+        <div className="h-2 flex-1 overflow-hidden rounded-full border border-[#263045] bg-[#0B0F17] p-[1px]">
           <div
-            className={`h-full transition-all duration-700 ease-out ${getHpColor(hpPct)}`}
+            ref={barRef}
+            className={`h-full rounded-full transition-[width] ease-out ${getHpColor(hpPct)}`}
             style={{ width: `${hpPct}%` }}
           />
         </div>
-        <span className="text-[10px] font-bold text-slate-200 w-13 text-right tabular-nums">
+        <span className="text-[11px] font-semibold text-[#E6EAF2] w-13 text-right tabular-nums">
           {isPlayer ? `${mon.hp}/${mon.maxhp}` : `${Math.ceil(hpPct)}%`}
         </span>
       </div>
@@ -220,14 +226,14 @@ const HudPlate = memo(function HudPlate({
       {(boostEntries.length > 0 || mon.substitute) && (
         <div className="mt-1 flex flex-wrap gap-1">
           {mon.substitute && (
-            <span className="rounded-sm bg-emerald-900/80 border border-emerald-400/50 px-1 py-0 text-[9px] font-bold text-emerald-200">
+            <span className="rounded bg-emerald-900/80 border border-emerald-400/50 px-1 py-0 text-[10px] font-bold text-emerald-200">
               Sub
             </span>
           )}
           {boostEntries.map(([stat, val]) => (
             <span
               key={stat}
-              className={`rounded-sm border px-1 py-0 text-[9px] font-bold ${
+              className={`rounded border px-1 py-0 text-[10px] font-bold ${
                 val > 0
                   ? 'border-sky-400/50 bg-sky-900/75 text-sky-200'
                   : 'border-rose-400/50 bg-rose-900/75 text-rose-200'
@@ -252,13 +258,6 @@ const CALLOUT_STYLES: Record<CalloutTone, string> = {
   status: 'border-purple-400 bg-purple-950/92 text-purple-200',
 };
 
-const GEN5_IDLE_ANGLES: Array<{ x: number; y: number; zoom: number; durationMs: number }> = [
-  { x: 0, y: 0, zoom: 1.02, durationMs: 5200 },
-  { x: 16, y: -9, zoom: 1.07, durationMs: 4600 },
-  { x: -6, y: 7, zoom: 1.05, durationMs: 4200 },
-  { x: -17, y: 9, zoom: 1.07, durationMs: 4600 },
-];
-
 const CalloutStack = memo(function CalloutStack({ items }: { items: FloatingCallout[] }) {
   if (items.length === 0) return null;
   return (
@@ -281,6 +280,8 @@ export function BattleStage() {
     visualState,
     opponentIntel,
     arena,
+    speed,
+    phase,
     stageEffect,
     activeVfx,
     movingCamera,
@@ -290,270 +291,152 @@ export function BattleStage() {
       visualState: s.visualState,
       opponentIntel: s.opponentIntel,
       arena: s.arena,
+      speed: s.speed,
+      phase: s.phase,
       stageEffect: s.stageEffect,
       activeVfx: s.activeVfx,
       movingCamera: s.movingCamera,
       callouts: s.callouts,
     }))
   );
-  const theme = ARENA_THEMES[arena];
 
-  const skyLayerRef = useRef<HTMLDivElement | null>(null);
-  const midLayerRef = useRef<HTMLDivElement | null>(null);
-  const stageLayerRef = useRef<HTMLDivElement | null>(null);
-
-  const cameraConfigRef = useRef<{ cameraFocus: 'neutral' | 'p1' | 'p2'; movingCamera: boolean }>({
-    cameraFocus: 'neutral',
-    movingCamera: true,
-  });
-  const kickCameraRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    cameraConfigRef.current = {
-      cameraFocus: stageEffect.cameraFocus,
-      movingCamera,
-    };
-    kickCameraRef.current?.();
-  }, [stageEffect.cameraFocus, movingCamera]);
-
-  useEffect(() => {
-    let rafId = 0;
-    let curX = 0;
-    let curY = 0;
-    let curZoom = 1.0;
-    let angleIdx = 0;
-    let angleStartedAt = performance.now();
-
-    const applyTransform = (x: number, y: number, zoom: number) => {
-      if (skyLayerRef.current) {
-        const skyZoom = 1 + (zoom - 1) * 0.4;
-        skyLayerRef.current.style.transform = `translate3d(${(x * 0.35).toFixed(2)}px, ${(y * 0.35).toFixed(2)}px, 0) scale(${skyZoom.toFixed(4)})`;
-      }
-      if (midLayerRef.current) {
-        const midZoom = 1 + (zoom - 1) * 0.72;
-        midLayerRef.current.style.transform = `translate3d(${(x * 0.65).toFixed(2)}px, ${(y * 0.65).toFixed(2)}px, 0) scale(${midZoom.toFixed(4)})`;
-      }
-      if (stageLayerRef.current) {
-        stageLayerRef.current.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${zoom.toFixed(4)})`;
-      }
-    };
-
-    const tick = (now: number) => {
-      rafId = 0;
-      if (document.hidden) return;
-
-      const cfg = cameraConfigRef.current;
-      let targetX = 0;
-      let targetY = 0;
-      let targetZoom = 1.0;
-      let damping = 0.045;
-
-      if (!cfg.movingCamera) {
-        damping = 0.11;
-      } else if (cfg.cameraFocus === 'p1') {
-        targetX = 24;
-        targetY = -14;
-        targetZoom = 1.11;
-        damping = 0.095;
-      } else if (cfg.cameraFocus === 'p2') {
-        targetX = -24;
-        targetY = 14;
-        targetZoom = 1.11;
-        damping = 0.095;
-      } else {
-        const curAngle = GEN5_IDLE_ANGLES[angleIdx];
-        if (now - angleStartedAt >= curAngle.durationMs) {
-          angleIdx = (angleIdx + 1) % GEN5_IDLE_ANGLES.length;
-          angleStartedAt = now;
-        }
-        const angle = GEN5_IDLE_ANGLES[angleIdx];
-        const t = now * 0.00075;
-        targetX = angle.x + Math.sin(t * 0.85) * 4.5;
-        targetY = angle.y + Math.cos(t * 0.65) * 2.5;
-        targetZoom = angle.zoom;
-        damping = 0.024;
-      }
-
-      curX += (targetX - curX) * damping;
-      curY += (targetY - curY) * damping;
-      curZoom += (targetZoom - curZoom) * damping;
-
-      if (
-        !cfg.movingCamera &&
-        Math.abs(curX) < 0.05 &&
-        Math.abs(curY) < 0.05 &&
-        Math.abs(curZoom - 1) < 0.0005
-      ) {
-        curX = 0;
-        curY = 0;
-        curZoom = 1.0;
-        applyTransform(0, 0, 1);
-        return;
-      }
-
-      applyTransform(curX, curY, curZoom);
-      rafId = requestAnimationFrame(tick);
-    };
-
-    const kick = () => {
-      if (document.hidden || rafId !== 0) return;
-      rafId = requestAnimationFrame(tick);
-    };
-
-    const onVisibilityChange = () => {
-      if (document.hidden && rafId !== 0) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      } else if (!document.hidden && cameraConfigRef.current.movingCamera) {
-        angleStartedAt = performance.now();
-        kick();
-      }
-    };
-
-    kickCameraRef.current = kick;
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    kick();
-
-    return () => {
-      kickCameraRef.current = null;
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      if (rafId !== 0) cancelAnimationFrame(rafId);
-    };
-  }, []);
-
+  const reducedMotion = usePrefersReducedMotion();
+  const arenaCfg = ARENA_CONFIGS[arena];
   const weather = visualState?.field.weather;
+
+  const p1LowHp = Boolean(
+    phase !== 'setup' &&
+      phase !== 'ended' &&
+      visualState?.p1Active &&
+      !visualState.p1Active.fainted &&
+      visualState.p1Active.hpPercent > 0 &&
+      visualState.p1Active.hpPercent <= 20
+  );
+
+  useEffect(() => {
+    if (p1LowHp) {
+      pokemonAudio.startLowHpLoop();
+    } else {
+      pokemonAudio.stopLowHpLoop();
+    }
+    return () => pokemonAudio.stopLowHpLoop();
+  }, [p1LowHp]);
+
+  const enrichedVfx = useMemo<ActiveVfxTrigger | null>(() => {
+    if (!activeVfx) return null;
+    if (activeVfx.kind !== 'hit') return activeVfx;
+    const recentCallouts = callouts.filter((c) => c.side === activeVfx.side);
+    const hasSuper = recentCallouts.some((c) => c.text === 'SUPER!');
+    const hasResisted = recentCallouts.some((c) => c.text === 'RESISTED');
+    return {
+      ...activeVfx,
+      effectiveness: hasSuper ? 'super' : hasResisted ? 'resisted' : undefined,
+    };
+  }, [activeVfx, callouts]);
+
   const p1Callouts = useMemo(() => callouts.filter((c) => c.side === 'p1'), [callouts]);
   const p2Callouts = useMemo(() => callouts.filter((c) => c.side === 'p2'), [callouts]);
 
   return (
     <div className="ds-window overflow-hidden flex-1 min-h-0 flex flex-col">
-      {/* Fluid Gen 5 Battle Viewport */}
+      {/* Fluid 5-Layer Pixel-Art Arena Viewport */}
       <div
-        className={`relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden bg-gradient-to-b ${theme.sky} ${
-          stageEffect.stageShake ? 'animate-stage-shake' : ''
+        className={`relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden bg-[#0B0F17] ${
+          stageEffect.stageShake && !reducedMotion ? 'animate-stage-shake' : ''
         }`}
       >
-        {/* Parallax Layer 1 (0.35x): Distant Sky, Celestial Glow & Atmosphere */}
+        <ArenaCanvasRenderer
+          arena={arena}
+          weather={weather}
+          movingCamera={movingCamera}
+          cameraFocus={stageEffect.cameraFocus}
+          shakeActive={stageEffect.stageShake}
+          reducedMotion={reducedMotion}
+        />
+
+        {/* Subtle Move Spotlight Dimming */}
         <div
-          ref={skyLayerRef}
-          className="pointer-events-none absolute -inset-6 will-change-transform"
-        >
-          <ArenaSkyBackdrop arena={arena} />
-        </div>
+          className="pointer-events-none absolute inset-0 z-[5] transition-opacity duration-300 ease-out"
+          style={{
+            opacity: stageEffect.stageDim ? stageEffect.stageDim.opacity : 0,
+            background: stageEffect.stageDim
+              ? `radial-gradient(ellipse at 50% 48%, ${stageEffect.stageDim.tintHex}28 0%, rgba(5, 8, 18, 0.78) 70%, rgba(2, 4, 12, 0.9) 100%)`
+              : 'rgba(5, 8, 18, 0.78)',
+          }}
+        />
 
-        {/* Parallax Layer 2 (0.65x): Midground Unova Landmarks & Silhouettes */}
-        <div
-          ref={midLayerRef}
-          className="pointer-events-none absolute -inset-x-6 -top-4 h-[90%] will-change-transform"
-        >
-          <ArenaMidgroundBackdrop arena={arena} />
-        </div>
-
-        {/* Parallax Layer 3 (1.0x): Perspective Floor, Platforms, Sprites, Callouts & Move/Hazard VFX */}
-        <div ref={stageLayerRef} className="relative h-full w-full will-change-transform">
-          {/* Perspective Ground Plane */}
-          <div
-            className={`absolute -inset-x-6 bottom-[-18px] h-[48%] overflow-hidden bg-gradient-to-b ${theme.ground} border-t border-white/15 shadow-[inset_0_16px_26px_rgba(0,0,0,0.22)]`}
-          >
-            <ArenaGroundFloor arena={arena} />
-          </div>
-
-          {/* Gen 5 Dramatic Move Stage Dimming & Type-Tinted Spotlight */}
-          <div
-            className="pointer-events-none absolute -inset-10 z-[5] transition-opacity duration-300 ease-out"
-            style={{
-              opacity: stageEffect.stageDim ? stageEffect.stageDim.opacity : 0,
-              background: stageEffect.stageDim
-                ? `radial-gradient(ellipse at 50% 48%, ${stageEffect.stageDim.tintHex}33 0%, rgba(5, 8, 18, 0.88) 68%, rgba(2, 4, 12, 0.96) 100%)`
-                : 'rgba(5, 8, 18, 0.85)',
-            }}
-          />
-
-          {/* Opponent Platform & Sprite */}
-          <div className="absolute right-[8%] sm:right-[13%] top-[23%] z-10 flex flex-col items-center">
-            {visualState && (
-              <div className="mb-1">
-                <SideConditionBadges cond={visualState.p2Conditions} align="right" />
-              </div>
-            )}
-            <div className="relative flex items-end justify-center">
-              {/* Cast shadow under platform */}
-              <div className="absolute -bottom-4 h-7 w-48 sm:w-56 rounded-[100%] bg-black/40 blur-[3px]" />
-              {/* Beveled 3D battle base */}
-              <div
-                className={`absolute -bottom-3 h-10 w-44 sm:w-52 rounded-[100%] border-2 border-b-[6px] bg-gradient-to-b ${theme.platformFill} ${theme.platformRim} shadow-[0_8px_16px_rgba(0,0,0,0.5),inset_0_2px_4px_rgba(255,255,255,0.28)]`}
-              >
-                <div className="mx-auto mt-1.5 h-5 w-[74%] rounded-[100%] border border-white/25 bg-black/15" />
-                <div className="mx-auto -mt-3.5 h-2.5 w-[44%] rounded-[100%] bg-white/10" />
-              </div>
-              <CalloutStack items={p2Callouts} />
-              <div className="relative z-10 pb-1">
-                {visualState?.p2Active && !visualState.p2Active.fainted && (
-                  <PokemonSprite
-                    species={visualState.p2Active.species}
-                    num={visualState.p2Active.num}
-                    shiny={visualState.p2Active.shiny}
-                    substitute={visualState.p2Active.substitute}
-                    animState={stageEffect.p2Anim}
-                    sizeClass="h-24 w-24 sm:h-32 sm:w-32 2xl:h-40 2xl:w-40"
-                  />
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Player Platform & Sprite */}
-          <div className="absolute left-[7%] sm:left-[12%] bottom-[7%] z-10 flex flex-col items-center">
-            <div className="relative flex items-end justify-center">
-              {/* Cast shadow under platform */}
-              <div className="absolute -bottom-4 h-8 w-56 sm:w-68 rounded-[100%] bg-black/45 blur-[3px]" />
-              {/* Beveled 3D battle base */}
-              <div
-                className={`absolute -bottom-3 h-12 w-52 sm:w-64 rounded-[100%] border-2 border-b-[7px] bg-gradient-to-b ${theme.platformFill} ${theme.platformRim} shadow-[0_10px_20px_rgba(0,0,0,0.55),inset_0_2px_5px_rgba(255,255,255,0.28)]`}
-              >
-                <div className="mx-auto mt-2 h-6 w-[74%] rounded-[100%] border border-white/25 bg-black/15" />
-                <div className="mx-auto -mt-4 h-3 w-[44%] rounded-[100%] bg-white/10" />
-              </div>
-              <CalloutStack items={p1Callouts} />
-              <div className="relative z-10 pb-1">
-                {visualState?.p1Active && !visualState.p1Active.fainted && (
-                  <PokemonSprite
-                    species={visualState.p1Active.species}
-                    num={visualState.p1Active.num}
-                    back
-                    shiny={visualState.p1Active.shiny}
-                    substitute={visualState.p1Active.substitute}
-                    animState={stageEffect.p1Anim}
-                    sizeClass="h-28 w-28 sm:h-36 sm:w-36 xl:h-40 xl:w-40 2xl:h-48 2xl:w-48"
-                  />
-                )}
-              </div>
-            </div>
-            {visualState && (
-              <div className="mt-2">
-                <SideConditionBadges cond={visualState.p1Conditions} align="left" />
-              </div>
-            )}
-          </div>
-
-          {/* Field Hazards, Weather Particles, Pokéball Throw & Signature Move VFX */}
+        {/* Opponent Platform Contact Shadow & Sprite */}
+        <div className="absolute right-[8%] sm:right-[13%] top-[22%] z-10 flex flex-col items-center">
           {visualState && (
-            <MoveVfxCanvas
-              field={visualState.field}
-              p1Conditions={visualState.p1Conditions}
-              p2Conditions={visualState.p2Conditions}
-              vfx={activeVfx}
-            />
+            <div className="mb-1">
+              <SideConditionBadges cond={visualState.p2Conditions} align="right" />
+            </div>
+          )}
+          <div className="relative flex items-end justify-center">
+            <div className="pointer-events-none absolute -bottom-1 h-4 w-28 sm:w-36 rounded-[100%] bg-black/45" />
+            <CalloutStack items={p2Callouts} />
+            <div className="relative z-10 pb-1">
+              {visualState?.p2Active && !visualState.p2Active.fainted && (
+                <PokemonSprite
+                  species={visualState.p2Active.species}
+                  num={visualState.p2Active.num}
+                  shiny={visualState.p2Active.shiny}
+                  substitute={visualState.p2Active.substitute}
+                  animState={stageEffect.p2Anim}
+                  rimColor={arenaCfg.rimColor}
+                  sizeClass="h-24 w-24 sm:h-32 sm:w-32 2xl:h-40 2xl:w-40"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Player Platform Contact Shadow & Sprite */}
+        <div className="absolute left-[7%] sm:left-[12%] bottom-[8%] z-10 flex flex-col items-center">
+          <div className="relative flex items-end justify-center">
+            <div className="pointer-events-none absolute -bottom-1 h-5 w-36 sm:w-44 rounded-[100%] bg-black/50" />
+            <CalloutStack items={p1Callouts} />
+            <div className="relative z-10 pb-1">
+              {visualState?.p1Active && !visualState.p1Active.fainted && (
+                <PokemonSprite
+                  species={visualState.p1Active.species}
+                  num={visualState.p1Active.num}
+                  back
+                  shiny={visualState.p1Active.shiny}
+                  substitute={visualState.p1Active.substitute}
+                  animState={stageEffect.p1Anim}
+                  rimColor={arenaCfg.rimColor}
+                  sizeClass="h-28 w-28 sm:h-36 sm:w-36 xl:h-40 xl:w-40 2xl:h-48 2xl:w-48"
+                />
+              )}
+            </div>
+          </div>
+          {visualState && (
+            <div className="mt-2">
+              <SideConditionBadges cond={visualState.p1Conditions} align="left" />
+            </div>
           )}
         </div>
 
-        {/* Fixed DS Screen Glass Elements */}
-        <div className="ds-scanlines pointer-events-none absolute inset-0 z-20 opacity-25" />
+        {/* Object-Pooled Pixel Move/Impact/Weather VFX */}
+        {visualState && (
+          <MoveVfxCanvas
+            field={visualState.field}
+            p1Conditions={visualState.p1Conditions}
+            p2Conditions={visualState.p2Conditions}
+            vfx={enrichedVfx}
+            speed={speed}
+            reducedMotion={reducedMotion}
+          />
+        )}
 
-        {/* Weather / Trick Room Field Badges */}
+        {/* Fixed DS Screen Glass Scanline Overlay */}
+        <div className="ds-scanlines pointer-events-none absolute inset-0 z-20 opacity-20" />
+
+        {/* Weather / Trick Room Badges */}
         <div className="absolute top-2.5 right-3 z-30 flex flex-wrap justify-end gap-1">
           {weather && (
-            <span className="rounded-sm border border-white/40 bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+            <span className="rounded-md border border-[#263045] bg-[#131A26]/90 px-2 py-0.5 text-xs font-semibold text-sky-300">
               {weather === 'RainDance'
                 ? 'Rain'
                 : weather === 'SunnyDay'
@@ -564,7 +447,7 @@ export function BattleStage() {
             </span>
           )}
           {visualState?.field.trickRoom && (
-            <span className="rounded-sm border border-fuchsia-300/50 bg-fuchsia-950/85 px-2 py-0.5 text-[10px] font-bold text-fuchsia-200">
+            <span className="rounded-md border border-fuchsia-400/40 bg-[#131A26]/90 px-2 py-0.5 text-xs font-semibold text-fuchsia-300">
               Trick Room
             </span>
           )}
@@ -576,6 +459,8 @@ export function BattleStage() {
             mon={visualState?.p2Active ?? null}
             party={visualState?.p2Party ?? []}
             isPlayer={false}
+            speed={speed}
+            reducedMotion={reducedMotion}
             opponentIntel={opponentIntel}
           />
         </div>
@@ -586,6 +471,8 @@ export function BattleStage() {
             mon={visualState?.p1Active ?? null}
             party={visualState?.p1Party ?? []}
             isPlayer={true}
+            speed={speed}
+            reducedMotion={reducedMotion}
           />
         </div>
       </div>

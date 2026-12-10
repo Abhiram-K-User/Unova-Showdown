@@ -59,12 +59,16 @@ function loadAudioPrefs(): StoredAudioPrefs {
 
 class PokemonAudioEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private bgmAudio: HTMLAudioElement | null = null;
   private cryCache = new Map<string, HTMLAudioElement>();
+  private lowHpInterval: ReturnType<typeof setInterval> | null = null;
   public sfxEnabled: boolean;
   public bgmEnabled: boolean;
   public sfxVolume: number;
   public bgmVolume: number;
+  public masterVolume = 1.0;
   private currentTrack: BattleTrack | null = null;
   private lastTrackId: string | null = null;
 
@@ -74,6 +78,16 @@ class PokemonAudioEngine {
     this.bgmEnabled = prefs.bgmEnabled;
     this.sfxVolume = prefs.sfxVolume;
     this.bgmVolume = prefs.bgmVolume;
+
+    if (typeof window !== 'undefined') {
+      const unlock = () => {
+        this.ensureContext();
+        window.removeEventListener('pointerdown', unlock);
+        window.removeEventListener('keydown', unlock);
+      };
+      window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('keydown', unlock, { passive: true });
+    }
   }
 
   private savePrefs() {
@@ -99,7 +113,16 @@ class PokemonAudioEngine {
       const AudioCtx =
         window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
-        this.ctx = new AudioCtx();
+        const ctx = new AudioCtx();
+        const master = ctx.createGain();
+        const sfx = ctx.createGain();
+        master.gain.value = this.masterVolume;
+        sfx.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
+        sfx.connect(master);
+        master.connect(ctx.destination);
+        this.ctx = ctx;
+        this.masterGain = master;
+        this.sfxGain = sfx;
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -108,20 +131,36 @@ class PokemonAudioEngine {
     return this.ctx;
   }
 
+  private syncGains() {
+    if (this.masterGain) this.masterGain.gain.value = this.masterVolume;
+    if (this.sfxGain) this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
+  }
+
+  public setMasterVolume(vol: number) {
+    this.masterVolume = Math.max(0, Math.min(1, vol));
+    this.syncGains();
+    if (this.bgmAudio) {
+      this.bgmAudio.volume = Math.max(0, Math.min(1, this.bgmVolume * 0.5 * this.masterVolume));
+    }
+  }
+
   public setSfxEnabled(enabled: boolean) {
     this.sfxEnabled = enabled;
+    if (!enabled) this.stopLowHpLoop();
+    this.syncGains();
     this.savePrefs();
   }
 
   public setSfxVolume(vol: number) {
     this.sfxVolume = Math.max(0, Math.min(1, vol));
+    this.syncGains();
     this.savePrefs();
   }
 
   public setBgmVolume(vol: number) {
     this.bgmVolume = Math.max(0, Math.min(1, vol));
     if (this.bgmAudio) {
-      this.bgmAudio.volume = this.bgmVolume * 0.5;
+      this.bgmAudio.volume = Math.max(0, Math.min(1, this.bgmVolume * 0.5 * this.masterVolume));
     }
     this.savePrefs();
   }
@@ -155,7 +194,7 @@ class PokemonAudioEngine {
     if (!this.bgmEnabled || typeof Audio === 'undefined') return;
 
     if (this.bgmAudio && this.bgmAudio.src === track.url) {
-      this.bgmAudio.volume = Math.max(0, Math.min(1, this.bgmVolume * 0.5));
+      this.bgmAudio.volume = Math.max(0, Math.min(1, this.bgmVolume * 0.5 * this.masterVolume));
       if (this.bgmAudio.paused) void this.bgmAudio.play().catch(() => {});
       return;
     }
@@ -163,7 +202,7 @@ class PokemonAudioEngine {
     this.stopBGM(false);
     const audio = new Audio(track.url);
     audio.loop = true;
-    audio.volume = Math.max(0, Math.min(1, this.bgmVolume * 0.5));
+    audio.volume = Math.max(0, Math.min(1, this.bgmVolume * 0.5 * this.masterVolume));
     this.bgmAudio = audio;
     void audio.play().catch(() => {});
   }
@@ -188,11 +227,16 @@ class PokemonAudioEngine {
     }
     if (clearTrack) {
       this.currentTrack = null;
+      this.stopLowHpLoop();
     }
   }
 
   public playCry(species: string, num: number, fainted = false) {
-    if (!this.sfxEnabled || typeof Audio === 'undefined') return;
+    if (!this.sfxEnabled) return;
+    if (fainted) {
+      this.sfxFaint();
+    }
+    if (typeof Audio === 'undefined') return;
     const id = getSpriteId(species);
     const primaryUrl =
       num > 0
@@ -228,7 +272,7 @@ class PokemonAudioEngine {
   ) {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!ctx || !this.sfxGain) return;
 
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
@@ -239,24 +283,30 @@ class PokemonAudioEngine {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
     }
 
-    const scaledGain = gainPeak * this.sfxVolume;
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(scaledGain, now + 0.01);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
 
-  private playNoise(duration: number, filterFreq: number, gainPeak = 0.18, delay = 0) {
+  private playNoise(
+    duration: number,
+    filterFreq: number,
+    gainPeak = 0.18,
+    delay = 0,
+    filterType: BiquadFilterType = 'bandpass',
+    freqEnd?: number
+  ) {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!ctx || !this.sfxGain) return;
 
     const now = ctx.currentTime + delay;
-    const sampleCount = Math.floor(ctx.sampleRate * duration);
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
     const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < sampleCount; i++) {
@@ -267,63 +317,128 @@ class PokemonAudioEngine {
     source.buffer = buffer;
 
     const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(filterFreq, now);
-    filter.Q.setValueAtTime(1.2, now);
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(Math.max(40, filterFreq), now);
+    if (freqEnd && freqEnd !== filterFreq) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+    }
+    filter.Q.setValueAtTime(filterType === 'bandpass' ? 2.2 : 1.0, now);
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(gainPeak * this.sfxVolume, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.sfxGain);
     source.start(now);
   }
 
   public sfxUiClick() {
-    this.playTone(980, 1320, 0.045, 'square', 0.07);
+    this.playTone(1040, 1420, 0.04, 'square', 0.06);
+  }
+
+  public sfxUiConfirm() {
+    this.playTone(784, 784, 0.045, 'square', 0.07, 0);
+    this.playTone(1174.66, 1174.66, 0.07, 'square', 0.08, 0.045);
+  }
+
+  public sfxUiCancel() {
+    this.playTone(587, 370, 0.08, 'triangle', 0.08);
+  }
+
+  public sfxTextBlip() {
+    this.playTone(680, 620, 0.025, 'square', 0.03);
   }
 
   public sfxBallThrow() {
-    this.playTone(320, 880, 0.14, 'triangle', 0.11);
-    this.playTone(1150, 1520, 0.09, 'sine', 0.1, 0.15);
+    this.playNoise(0.11, 1400, 0.1, 0, 'bandpass', 2400);
+    this.playTone(340, 920, 0.13, 'triangle', 0.11);
+    this.playTone(1180, 1560, 0.08, 'sine', 0.1, 0.14);
+  }
+
+  public sfxFaint() {
+    this.playTone(560, 110, 0.38, 'sawtooth', 0.11);
+    this.playTone(420, 75, 0.42, 'triangle', 0.1, 0.04);
+    this.playNoise(0.24, 520, 0.12, 0.16, 'lowpass', 140);
   }
 
   public sfxMoveAttack(category: 'Physical' | 'Special' | 'Status', moveType = 'Normal') {
-    if (moveType === 'Electric') {
-      this.playTone(1350, 620, 0.09, 'sawtooth', 0.11);
-      this.playTone(1680, 740, 0.1, 'square', 0.09, 0.05);
-      return;
-    }
-    if (moveType === 'Fire') {
-      this.playNoise(0.24, 950, 0.19);
-      this.playTone(240, 440, 0.18, 'sawtooth', 0.09);
-      return;
-    }
-    if (moveType === 'Water') {
-      this.playNoise(0.22, 1650, 0.16);
-      this.playTone(380, 760, 0.16, 'sine', 0.1);
-      return;
-    }
-    if (moveType === 'Ice') {
-      this.playTone(1650, 2240, 0.12, 'sine', 0.1);
-      this.playTone(1980, 2500, 0.11, 'triangle', 0.08, 0.05);
-      return;
-    }
-    if (moveType === 'Psychic' || moveType === 'Ghost') {
-      this.playTone(540, 860, 0.18, 'sine', 0.1);
-      this.playTone(810, 420, 0.18, 'triangle', 0.08, 0.06);
-      return;
-    }
-    if (moveType === 'Rock' || moveType === 'Ground') {
-      this.playNoise(0.2, 340, 0.22);
-      this.playTone(140, 65, 0.2, 'sawtooth', 0.12);
-      return;
+    switch (moveType) {
+      case 'Electric':
+        this.playNoise(0.08, 2800, 0.14, 0, 'bandpass');
+        this.playTone(1450, 620, 0.09, 'sawtooth', 0.11, 0.01);
+        this.playNoise(0.09, 3200, 0.12, 0.08, 'bandpass');
+        this.playTone(1820, 740, 0.1, 'square', 0.09, 0.09);
+        return;
+      case 'Fire':
+        this.playNoise(0.28, 1200, 0.2, 0, 'lowpass', 380);
+        this.playTone(210, 460, 0.22, 'sawtooth', 0.09);
+        return;
+      case 'Water':
+        this.playNoise(0.24, 900, 0.18, 0, 'bandpass', 2400);
+        this.playTone(360, 820, 0.18, 'sine', 0.1);
+        return;
+      case 'Ice':
+        this.playTone(1760, 2340, 0.12, 'sine', 0.1);
+        this.playTone(2217, 2793, 0.12, 'triangle', 0.08, 0.05);
+        return;
+      case 'Grass':
+        this.playNoise(0.18, 2200, 0.12, 0, 'bandpass', 1100);
+        this.playTone(520, 880, 0.14, 'triangle', 0.09);
+        return;
+      case 'Psychic':
+        this.playTone(560, 920, 0.2, 'sine', 0.1);
+        this.playTone(568, 420, 0.2, 'sine', 0.09, 0.04);
+        return;
+      case 'Ghost':
+        this.playTone(480, 260, 0.22, 'sine', 0.1);
+        this.playTone(720, 390, 0.2, 'triangle', 0.08, 0.05);
+        return;
+      case 'Dragon':
+        this.playNoise(0.2, 700, 0.16, 0, 'bandpass', 1800);
+        this.playTone(180, 540, 0.2, 'sawtooth', 0.11);
+        return;
+      case 'Fighting':
+        this.playNoise(0.08, 950, 0.18, 0, 'bandpass');
+        this.playTone(220, 95, 0.09, 'square', 0.12);
+        this.playTone(310, 120, 0.1, 'sawtooth', 0.11, 0.08);
+        return;
+      case 'Poison':
+        this.playTone(280, 520, 0.12, 'sine', 0.1);
+        this.playTone(360, 220, 0.12, 'triangle', 0.09, 0.08);
+        return;
+      case 'Ground':
+        this.playNoise(0.32, 320, 0.24, 0, 'lowpass', 110);
+        this.playTone(115, 48, 0.28, 'sawtooth', 0.14);
+        return;
+      case 'Rock':
+        this.playNoise(0.22, 460, 0.2, 0, 'lowpass', 180);
+        this.playTone(165, 72, 0.2, 'square', 0.12);
+        return;
+      case 'Steel':
+        this.playTone(1480, 1480, 0.14, 'triangle', 0.1);
+        this.playTone(2240, 1980, 0.16, 'sine', 0.09, 0.02);
+        return;
+      case 'Bug':
+        this.playTone(840, 1180, 0.07, 'sawtooth', 0.08);
+        this.playTone(960, 740, 0.08, 'sawtooth', 0.08, 0.06);
+        return;
+      case 'Dark':
+        this.playNoise(0.14, 1500, 0.14, 0, 'bandpass', 420);
+        this.playTone(320, 110, 0.16, 'sawtooth', 0.11);
+        return;
+      case 'Flying':
+        this.playNoise(0.22, 1100, 0.15, 0, 'bandpass', 2600);
+        this.playTone(460, 920, 0.14, 'sine', 0.08);
+        return;
+      default:
+        break;
     }
 
     if (category === 'Physical') {
-      this.playNoise(0.14, 900, 0.16);
+      this.playNoise(0.14, 920, 0.16);
       this.playTone(260, 110, 0.12, 'sawtooth', 0.1);
     } else if (category === 'Special') {
       this.playTone(440, 960, 0.2, 'sine', 0.12);
@@ -335,31 +450,47 @@ class PokemonAudioEngine {
 
   public sfxHit(effectiveness?: 'super' | 'resisted' | 'immune', isCrit?: boolean) {
     if (effectiveness === 'immune') {
-      this.playTone(200, 140, 0.12, 'triangle', 0.08);
+      this.playTone(190, 135, 0.12, 'triangle', 0.07);
       return;
     }
     if (isCrit) {
-      this.playNoise(0.22, 1600, 0.25);
-      this.playTone(880, 220, 0.18, 'sawtooth', 0.16);
-      this.playTone(1240, 620, 0.14, 'square', 0.11, 0.03);
-      return;
+      this.playNoise(0.22, 1650, 0.24);
+      this.playTone(940, 220, 0.18, 'sawtooth', 0.15);
+      this.playTone(1360, 680, 0.14, 'square', 0.12, 0.03);
     }
     if (effectiveness === 'super') {
-      this.playNoise(0.18, 1200, 0.22);
-      this.playTone(520, 180, 0.16, 'square', 0.14);
-      this.playTone(780, 320, 0.14, 'sawtooth', 0.12, 0.04);
+      this.playNoise(0.2, 1300, 0.24);
+      this.playTone(140, 52, 0.18, 'sine', 0.16);
+      this.playTone(620, 210, 0.16, 'square', 0.13, 0.02);
     } else if (effectiveness === 'resisted') {
-      this.playNoise(0.1, 420, 0.14);
-      this.playTone(170, 90, 0.12, 'triangle', 0.12);
-    } else {
-      this.playNoise(0.14, 800, 0.18);
-      this.playTone(300, 120, 0.14, 'square', 0.12);
+      this.playNoise(0.11, 360, 0.12, 0, 'lowpass');
+      this.playTone(155, 82, 0.12, 'triangle', 0.1);
+    } else if (!isCrit) {
+      this.playNoise(0.14, 820, 0.17);
+      this.playTone(290, 115, 0.14, 'square', 0.12);
     }
   }
 
   public sfxLowHpWarning() {
-    this.playTone(880, 880, 0.08, 'square', 0.06, 0);
-    this.playTone(660, 660, 0.08, 'square', 0.06, 0.11);
+    this.playTone(932, 932, 0.075, 'square', 0.055, 0);
+    this.playTone(698, 698, 0.075, 'square', 0.055, 0.11);
+  }
+
+  public startLowHpLoop() {
+    if (this.lowHpInterval !== null || typeof window === 'undefined') return;
+    if (this.sfxEnabled) this.sfxLowHpWarning();
+    this.lowHpInterval = setInterval(() => {
+      if (this.sfxEnabled && !document.hidden) {
+        this.sfxLowHpWarning();
+      }
+    }, 1150);
+  }
+
+  public stopLowHpLoop() {
+    if (this.lowHpInterval !== null) {
+      clearInterval(this.lowHpInterval);
+      this.lowHpInterval = null;
+    }
   }
 
   public sfxBoost(isUnboost: boolean) {

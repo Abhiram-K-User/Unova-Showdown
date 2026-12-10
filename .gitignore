@@ -22,3 +22,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# ROMs & binary game dumps (never commit)
+*.nds
+*.gba
+*.gbc
+*.rom
+*.sav
+*.narc

@@ -10,16 +10,19 @@ interface PokemonSpriteProps {
   substitute?: boolean;
   animState?: SpriteAnimState;
   sizeClass?: string;
+  rimColor?: string;
   alt?: string;
 }
 
 function SpriteImage({
   candidates,
   sizeClass,
+  rimColor,
   alt,
 }: {
   candidates: string[];
   sizeClass: string;
+  rimColor?: string;
   alt: string;
 }) {
   const [idx, setIdx] = useState(0);
@@ -34,7 +37,12 @@ function SpriteImage({
       onError={() => {
         if (idx < candidates.length - 1) setIdx((prev) => prev + 1);
       }}
-      className={`pixelated object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.6)] ${sizeClass}`}
+      style={
+        rimColor
+          ? { filter: `drop-shadow(0 0 2px ${rimColor}) drop-shadow(0 5px 6px rgba(0, 0, 0, 0.55))` }
+          : undefined
+      }
+      className={`pixelated object-contain ${sizeClass}`}
     />
   );
 }
@@ -47,6 +55,7 @@ export const PokemonSprite = memo(function PokemonSprite({
   substitute = false,
   animState = 'idle',
   sizeClass = 'h-32 w-32 sm:h-40 sm:w-40',
+  rimColor,
   alt,
 }: PokemonSpriteProps) {
   const candidates = useMemo(
@@ -66,6 +75,7 @@ export const PokemonSprite = memo(function PokemonSprite({
         key={candidates[0]}
         candidates={candidates}
         sizeClass={sizeClass}
+        rimColor={rimColor}
         alt={alt || species}
       />
     </div>
