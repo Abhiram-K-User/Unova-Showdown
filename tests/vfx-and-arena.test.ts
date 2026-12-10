@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pokemonAudio } from '../src/audio/PokemonAudioEngine';
 import { ARENA_CONFIGS, getDefaultArenaForDifficulty } from '../src/graphics/ArenaConfig';
+import { BattleCameraController } from '../src/graphics/BattleCameraController';
 import { resolveMoveVfx, TYPE_VFX_PALETTE } from '../src/graphics/VfxRegistry';
 import type { BattleArenaId } from '../src/types/battle';
 
@@ -91,5 +92,14 @@ describe('Data-Driven VFX Registry, Arena Configs & Web Audio Synth', () => {
       pokemonAudio.startLowHpLoop();
       pokemonAudio.stopLowHpLoop();
     }).not.toThrow();
+  });
+
+  it('resolves BattleCameraController shots cleanly even when disabled or interrupted', async () => {
+    const cam = new BattleCameraController();
+    cam.setOptions({ enabled: false, reducedMotion: true });
+    await expect(cam.shot('p1', { scale: 1.08, duration: 200 })).resolves.toBeUndefined();
+    expect(cam.parallaxOffset).toEqual({ x: 0, y: 0 });
+    cam.shake(6, 200);
+    cam.destroy();
   });
 });

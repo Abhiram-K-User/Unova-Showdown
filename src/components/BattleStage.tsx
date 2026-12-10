@@ -1,10 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { pokemonAudio } from '../audio/PokemonAudioEngine';
 import { TYPE_COLORS } from '../engine/Gen5Data';
 import { ArenaCanvasRenderer } from '../graphics/ArenaCanvasRenderer';
 import { ARENA_CONFIGS } from '../graphics/ArenaConfig';
+import { BattleCameraController } from '../graphics/BattleCameraController';
 import { MoveVfxCanvas, type ActiveVfxTrigger } from '../graphics/MoveVfxCanvas';
+import { resolveMoveVfx } from '../graphics/VfxRegistry';
 import { useBattleStore, type CalloutTone, type FloatingCallout } from '../store/useBattleStore';
 import type {
   BoostStat,
@@ -124,7 +126,7 @@ const HudPlate = memo(function HudPlate({
       return;
     }
 
-    const delayMs = drop > 0 ? (speed === 'fast' ? 85 : 170) : 0;
+    const delayMs = drop > 0 ? (speed === 'fast' ? 90 : 185) : 0;
     const durationMs = Math.min(950, Math.max(220, Math.round((180 + drop * 8) * (speed === 'fast' ? 0.55 : 1))));
     bar.style.transitionDelay = `${delayMs}ms`;
     bar.style.transitionDuration = `${durationMs}ms`;
@@ -169,13 +171,12 @@ const HudPlate = memo(function HudPlate({
         <div className="flex items-center gap-1">
           {party.map((slot, idx) => {
             const intel = !isPlayer ? opponentIntel?.[idx] : undefined;
-            const dotClass = `block h-2 w-2 rounded-full border ${
-              slot.fainted
-                ? 'border-slate-600 bg-slate-800 opacity-45'
-                : slot.status
-                  ? 'border-amber-200 bg-amber-400'
-                  : 'border-rose-200 bg-[#EF4444]'
-            }`;
+            const dotClass = `block h-2 w-2 rounded-full border ${slot.fainted
+              ? 'border-slate-600 bg-slate-800 opacity-45'
+              : slot.status
+                ? 'border-amber-200 bg-amber-400'
+                : 'border-rose-200 bg-[#EF4444]'
+              }`;
             if (!intel) {
               return <span key={idx} className={dotClass} />;
             }
@@ -206,7 +207,7 @@ const HudPlate = memo(function HudPlate({
         </div>
       </div>
 
-      {/* Gen 5 Stepped / Post-Impact Proportional HP Bar */}
+      {/* Post-Impact Proportional HP Drain Bar */}
       <div className="mt-1.5 flex items-center gap-1.5">
         <span className="rounded bg-[#0B0F17] px-1 py-0.5 text-[10px] font-bold text-[#F5B53F] border border-[#263045]">
           HP
@@ -233,11 +234,10 @@ const HudPlate = memo(function HudPlate({
           {boostEntries.map(([stat, val]) => (
             <span
               key={stat}
-              className={`rounded border px-1 py-0 text-[10px] font-bold ${
-                val > 0
-                  ? 'border-sky-400/50 bg-sky-900/75 text-sky-200'
-                  : 'border-rose-400/50 bg-rose-900/75 text-rose-200'
-              }`}
+              className={`rounded border px-1 py-0 text-[10px] font-bold ${val > 0
+                ? 'border-sky-400/50 bg-sky-900/75 text-sky-200'
+                : 'border-rose-400/50 bg-rose-900/75 text-rose-200'
+                }`}
             >
               {val > 0 ? `+${val}` : val} {STAT_SHORT[stat]}
             </span>
@@ -249,28 +249,91 @@ const HudPlate = memo(function HudPlate({
 });
 
 const CALLOUT_STYLES: Record<CalloutTone, string> = {
-  damage: 'border-rose-400/90 bg-rose-950/92 text-rose-100',
-  crit: 'border-amber-300 bg-amber-900/95 text-amber-200',
-  effective: 'border-emerald-400 bg-emerald-950/92 text-emerald-200',
-  heal: 'border-lime-400 bg-emerald-950/92 text-lime-200',
-  boost: 'border-sky-400 bg-sky-950/92 text-sky-200',
-  unboost: 'border-orange-400 bg-orange-950/92 text-orange-200',
-  status: 'border-purple-400 bg-purple-950/92 text-purple-200',
+  damage: 'border-[#EF4444] bg-[#7F1D1D]/95 text-[#FEE2E2]',
+  crit: 'border-[#F5B53F] bg-[#78350F]/95 text-[#FEF3C7]',
+  effective: 'border-[#22C55E] bg-[#14532D]/95 text-[#DCFCE7]',
+  heal: 'border-[#22C55E] bg-[#14532D]/95 text-[#DCFCE7]',
+  boost: 'border-[#3B82F6] bg-[#1E3A8A]/95 text-[#DBEAFE]',
+  unboost: 'border-[#F97316] bg-[#7C2D12]/95 text-[#FFEDD5]',
+  status: 'border-[#A855F7] bg-[#4C1D95]/95 text-[#F3E8FF]',
 };
 
-const CalloutStack = memo(function CalloutStack({ items }: { items: FloatingCallout[] }) {
-  if (items.length === 0) return null;
+/**
+ * Sequential 1-at-a-time popup queue anchored above the sprite's head inside World.
+ * Damage pops first, then heal (e.g. Leftovers) plays after a 300ms stagger at the exact same anchor.
+ */
+const QueuedPopupStack = memo(function QueuedPopupStack({
+  items,
+  speed,
+}: {
+  items: FloatingCallout[];
+  speed: PlaybackSpeed;
+}) {
+  const [active, setActive] = useState<FloatingCallout | null>(null);
+  const queueRef = useRef<FloatingCallout[]>([]);
+  const seenIdsRef = useRef<Set<number>>(new Set());
+  const busyUntilRef = useRef<number>(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    for (const item of items) {
+      if (!seenIdsRef.current.has(item.id)) {
+        seenIdsRef.current.add(item.id);
+        queueRef.current.push(item);
+      }
+    }
+    if (seenIdsRef.current.size > 120) {
+      seenIdsRef.current.clear();
+      for (const item of items) seenIdsRef.current.add(item.id);
+    }
+
+    const staggerMs = speed === 'fast' ? 170 : 300;
+    const lifeMs = speed === 'fast' ? 540 : 900;
+
+    const drainNext = () => {
+      timerRef.current = null;
+      const next = queueRef.current.shift();
+      if (!next) return;
+
+      if (clearRef.current) clearTimeout(clearRef.current);
+      setActive(next);
+      busyUntilRef.current = performance.now() + staggerMs;
+
+      if (queueRef.current.length > 0) {
+        timerRef.current = setTimeout(drainNext, staggerMs);
+      } else {
+        clearRef.current = setTimeout(() => {
+          setActive(null);
+        }, lifeMs);
+      }
+    };
+
+    if (queueRef.current.length > 0 && timerRef.current === null) {
+      const wait = Math.max(0, busyUntilRef.current - performance.now());
+      timerRef.current = setTimeout(drainNext, wait);
+    }
+  }, [items, speed]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      if (clearRef.current) clearTimeout(clearRef.current);
+    };
+  }, []);
+
+  if (!active) return null;
+
+  const displayLabel = active.tone === 'crit' ? 'Critical!' : active.text;
+
   return (
     <div className="pointer-events-none absolute -top-7 left-1/2 z-40 w-0">
-      {items.map((item, idx) => (
-        <div
-          key={item.id}
-          style={{ top: `${-idx * 24}px` }}
-          className={`animate-callout-float absolute left-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-bold shadow-md ${CALLOUT_STYLES[item.tone]}`}
-        >
-          {item.text}
-        </div>
-      ))}
+      <div
+        key={active.id}
+        className={`animate-popup-pop absolute left-0 whitespace-nowrap rounded-md border px-2.5 py-0.5 text-xs font-bold shadow-md tabular-nums ${CALLOUT_STYLES[active.tone]}`}
+      >
+        {displayLabel}
+      </div>
     </div>
   );
 });
@@ -304,13 +367,105 @@ export function BattleStage() {
   const arenaCfg = ARENA_CONFIGS[arena];
   const weather = visualState?.field.weather;
 
+  const [cameraCtrl] = useState(() => new BattleCameraController());
+
+  const attachCamera = useCallback(
+    (el: HTMLDivElement | null) => {
+      cameraCtrl.attach(el);
+    },
+    [cameraCtrl]
+  );
+
+  useEffect(() => {
+    return () => cameraCtrl.destroy();
+  }, [cameraCtrl]);
+
+  useEffect(() => {
+    cameraCtrl.setOptions({ enabled: movingCamera, reducedMotion });
+  }, [cameraCtrl, movingCamera, reducedMotion]);
+
+  // Choreographed Camera Shots (windup push-in -> target pan/impact -> settle)
+  useEffect(() => {
+    if (!movingCamera || reducedMotion || speed === 'instant') return;
+    if (!activeVfx) return;
+
+    let cancelled = false;
+    const s = speed === 'fast' ? 0.55 : 1.0;
+
+    if (activeVfx.kind === 'move') {
+      const attacker = activeVfx.side;
+      const target = attacker === 'p1' ? 'p2' : 'p1';
+      const spec = resolveMoveVfx(activeVfx.moveId, activeVfx.moveType, activeVfx.category);
+      const isAreaShake = spec.archetype === 'area' && spec.shakeIntensity >= 4;
+
+      void (async () => {
+        await cameraCtrl.shot(attacker, { scale: 1.08, duration: Math.round(180 * s), easing: 'easeOutCubic' });
+        if (cancelled) return;
+        if (activeVfx.category !== 'Status') {
+          if (isAreaShake) {
+            cameraCtrl.shake(spec.shakeIntensity, Math.round(220 * s));
+          }
+          await cameraCtrl.shot(target, {
+            scale: spec.shakeIntensity >= 4 ? 1.14 : 1.11,
+            duration: Math.round(230 * s),
+            easing: 'easeInOutCubic',
+          });
+        }
+        if (cancelled) return;
+        await cameraCtrl.shot('neutral', { scale: 1, duration: Math.round(340 * s), easing: 'easeOutCubic' });
+      })();
+    } else if (activeVfx.kind === 'hit') {
+      const hasSuper = callouts.some((c) => c.side === activeVfx.side && c.text === 'SUPER!');
+      const isHeavy = Boolean(activeVfx.isCrit || hasSuper);
+      cameraCtrl.shake(isHeavy ? 7 : 3, Math.round(200 * s));
+      void (async () => {
+        await cameraCtrl.shot(activeVfx.side, {
+          scale: isHeavy ? 1.14 : 1.1,
+          duration: Math.round(160 * s),
+          easing: 'easeOutCubic',
+        });
+        if (cancelled) return;
+        await cameraCtrl.shot('neutral', { scale: 1, duration: Math.round(300 * s), easing: 'easeOutCubic' });
+      })();
+    } else if (activeVfx.kind === 'switch') {
+      void (async () => {
+        await cameraCtrl.shot(activeVfx.side, { scale: 1.07, duration: Math.round(260 * s), easing: 'easeOutCubic' });
+        if (cancelled) return;
+        await cameraCtrl.shot('neutral', { scale: 1, duration: Math.round(280 * s), easing: 'easeOutCubic' });
+      })();
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVfx, callouts, cameraCtrl, movingCamera, reducedMotion, speed]);
+
+  useEffect(() => {
+    if (!movingCamera || reducedMotion || speed === 'instant') return;
+    const faintSide =
+      stageEffect.p1Anim === 'faint' ? 'p1' : stageEffect.p2Anim === 'faint' ? 'p2' : null;
+    if (!faintSide) return;
+
+    let cancelled = false;
+    const s = speed === 'fast' ? 0.55 : 1.0;
+    void (async () => {
+      await cameraCtrl.shot(faintSide, { scale: 1.08, duration: Math.round(220 * s), easing: 'easeOutCubic' });
+      if (cancelled) return;
+      await cameraCtrl.shot('neutral', { scale: 1, duration: Math.round(320 * s), easing: 'easeOutCubic' });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [stageEffect.p1Anim, stageEffect.p2Anim, cameraCtrl, movingCamera, reducedMotion, speed]);
+
+  // Low-HP Warning Loop
   const p1LowHp = Boolean(
     phase !== 'setup' &&
-      phase !== 'ended' &&
-      visualState?.p1Active &&
-      !visualState.p1Active.fainted &&
-      visualState.p1Active.hpPercent > 0 &&
-      visualState.p1Active.hpPercent <= 20
+    phase !== 'ended' &&
+    visualState?.p1Active &&
+    !visualState.p1Active.fainted &&
+    visualState.p1Active.hpPercent > 0 &&
+    visualState.p1Active.hpPercent <= 20
   );
 
   useEffect(() => {
@@ -339,101 +494,119 @@ export function BattleStage() {
 
   return (
     <div className="ds-window overflow-hidden flex-1 min-h-0 flex flex-col">
-      {/* Fluid 5-Layer Pixel-Art Arena Viewport */}
-      <div
-        className={`relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden bg-[#0B0F17] ${
-          stageEffect.stageShake && !reducedMotion ? 'animate-stage-shake' : ''
-        }`}
-      >
-        <ArenaCanvasRenderer
-          arena={arena}
-          weather={weather}
-          movingCamera={movingCamera}
-          cameraFocus={stageEffect.cameraFocus}
-          shakeActive={stageEffect.stageShake}
-          reducedMotion={reducedMotion}
-        />
+      {/* 1. VIEWPORT (fixed screen-space container, overflow hidden) */}
+      <div className="relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden bg-[#0B0F17]">
+        {/* 2. CAMERA (ONLY element transformed by camera zoom/pan/shake) */}
+        <div ref={attachCamera} className="relative h-full w-full will-change-transform">
+          {/* 3. WORLD (fixed shared coordinate space: terrain, platforms, shadows, sprites, VFX, popups) */}
+          <div className="relative h-full w-full">
+            <ArenaCanvasRenderer
+              arena={arena}
+              weather={weather}
+              reducedMotion={reducedMotion}
+              cameraParallax={cameraCtrl.parallaxOffset}
+            />
 
-        {/* Subtle Move Spotlight Dimming */}
-        <div
-          className="pointer-events-none absolute inset-0 z-[5] transition-opacity duration-300 ease-out"
-          style={{
-            opacity: stageEffect.stageDim ? stageEffect.stageDim.opacity : 0,
-            background: stageEffect.stageDim
-              ? `radial-gradient(ellipse at 50% 48%, ${stageEffect.stageDim.tintHex}28 0%, rgba(5, 8, 18, 0.78) 70%, rgba(2, 4, 12, 0.9) 100%)`
-              : 'rgba(5, 8, 18, 0.78)',
-          }}
-        />
+            {/* Subtle Move Spotlight Dimming */}
+            <div
+              className="pointer-events-none absolute inset-0 z-[5] transition-opacity duration-300 ease-out"
+              style={{
+                opacity: stageEffect.stageDim ? stageEffect.stageDim.opacity : 0,
+                background: stageEffect.stageDim
+                  ? `radial-gradient(ellipse at 50% 48%, ${stageEffect.stageDim.tintHex}28 0%, rgba(5, 8, 18, 0.78) 70%, rgba(2, 4, 12, 0.9) 100%)`
+                  : 'rgba(5, 8, 18, 0.78)',
+              }}
+            />
 
-        {/* Opponent Platform Contact Shadow & Sprite */}
-        <div className="absolute right-[8%] sm:right-[13%] top-[22%] z-10 flex flex-col items-center">
-          {visualState && (
-            <div className="mb-1">
-              <SideConditionBadges cond={visualState.p2Conditions} align="right" />
-            </div>
-          )}
-          <div className="relative flex items-end justify-center">
-            <div className="pointer-events-none absolute -bottom-1 h-4 w-28 sm:w-36 rounded-[100%] bg-black/45" />
-            <CalloutStack items={p2Callouts} />
-            <div className="relative z-10 pb-1">
-              {visualState?.p2Active && !visualState.p2Active.fainted && (
-                <PokemonSprite
-                  species={visualState.p2Active.species}
-                  num={visualState.p2Active.num}
-                  shiny={visualState.p2Active.shiny}
-                  substitute={visualState.p2Active.substitute}
-                  animState={stageEffect.p2Anim}
-                  rimColor={arenaCfg.rimColor}
-                  sizeClass="h-24 w-24 sm:h-32 sm:w-32 2xl:h-40 2xl:w-40"
+            {/* Opponent Grounded Platform, Contact Shadow, Sprite & World-Space Popups */}
+            <div className="absolute left-[74%] top-[46%] -translate-x-1/2 -translate-y-full z-10 flex flex-col items-center">
+              {visualState && (
+                <div className="mb-1">
+                  <SideConditionBadges cond={visualState.p2Conditions} align="right" />
+                </div>
+              )}
+              <div className="relative flex items-end justify-center">
+                {/* Calm material-matched grounded terrain platform */}
+                <div
+                  style={{
+                    backgroundColor: arenaCfg.palette.platformTop,
+                    borderColor: arenaCfg.palette.platformEdge,
+                  }}
+                  className="pointer-events-none absolute -bottom-2.5 h-8 w-36 sm:w-44 rounded-[100%] border-2 shadow-[0_3px_8px_rgba(0,0,0,0.35)]"
                 />
+                {/* Soft contact shadow directly under sprite feet */}
+                <div className="pointer-events-none absolute -bottom-1 h-3.5 w-24 sm:w-28 rounded-[100%] bg-black/50" />
+                <QueuedPopupStack items={p2Callouts} speed={speed} />
+                <div className="relative z-10 pb-1">
+                  {visualState?.p2Active && !visualState.p2Active.fainted && (
+                    <PokemonSprite
+                      species={visualState.p2Active.species}
+                      num={visualState.p2Active.num}
+                      shiny={visualState.p2Active.shiny}
+                      substitute={visualState.p2Active.substitute}
+                      animState={stageEffect.p2Anim}
+                      rimColor={arenaCfg.rimColor}
+                      sizeClass="h-24 w-24 sm:h-32 sm:w-32 2xl:h-40 2xl:w-40"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Player Grounded Platform, Contact Shadow, Sprite & World-Space Popups */}
+            <div className="absolute left-[25%] top-[86%] -translate-x-1/2 -translate-y-full z-10 flex flex-col items-center">
+              <div className="relative flex items-end justify-center">
+                {/* Calm material-matched grounded terrain platform (larger perspective) */}
+                <div
+                  style={{
+                    backgroundColor: arenaCfg.palette.platformTop,
+                    borderColor: arenaCfg.palette.platformEdge,
+                  }}
+                  className="pointer-events-none absolute -bottom-3 h-10 w-44 sm:w-56 rounded-[100%] border-2 shadow-[0_4px_10px_rgba(0,0,0,0.4)]"
+                />
+                {/* Soft contact shadow directly under sprite feet */}
+                <div className="pointer-events-none absolute -bottom-1 h-4 w-32 sm:w-40 rounded-[100%] bg-black/55" />
+                <QueuedPopupStack items={p1Callouts} speed={speed} />
+                <div className="relative z-10 pb-1">
+                  {visualState?.p1Active && !visualState.p1Active.fainted && (
+                    <PokemonSprite
+                      species={visualState.p1Active.species}
+                      num={visualState.p1Active.num}
+                      back
+                      shiny={visualState.p1Active.shiny}
+                      substitute={visualState.p1Active.substitute}
+                      animState={stageEffect.p1Anim}
+                      rimColor={arenaCfg.rimColor}
+                      sizeClass="h-28 w-28 sm:h-36 sm:w-36 xl:h-40 xl:w-40 2xl:h-48 2xl:w-48"
+                    />
+                  )}
+                </div>
+              </div>
+              {visualState && (
+                <div className="mt-2">
+                  <SideConditionBadges cond={visualState.p1Conditions} align="left" />
+                </div>
               )}
             </div>
+
+            {/* VFX Canvas INSIDE World so attacks track with camera */}
+            {visualState && (
+              <MoveVfxCanvas
+                field={visualState.field}
+                p1Conditions={visualState.p1Conditions}
+                p2Conditions={visualState.p2Conditions}
+                vfx={enrichedVfx}
+                speed={speed}
+                reducedMotion={reducedMotion}
+              />
+            )}
           </div>
         </div>
 
-        {/* Player Platform Contact Shadow & Sprite */}
-        <div className="absolute left-[7%] sm:left-[12%] bottom-[8%] z-10 flex flex-col items-center">
-          <div className="relative flex items-end justify-center">
-            <div className="pointer-events-none absolute -bottom-1 h-5 w-36 sm:w-44 rounded-[100%] bg-black/50" />
-            <CalloutStack items={p1Callouts} />
-            <div className="relative z-10 pb-1">
-              {visualState?.p1Active && !visualState.p1Active.fainted && (
-                <PokemonSprite
-                  species={visualState.p1Active.species}
-                  num={visualState.p1Active.num}
-                  back
-                  shiny={visualState.p1Active.shiny}
-                  substitute={visualState.p1Active.substitute}
-                  animState={stageEffect.p1Anim}
-                  rimColor={arenaCfg.rimColor}
-                  sizeClass="h-28 w-28 sm:h-36 sm:w-36 xl:h-40 xl:w-40 2xl:h-48 2xl:w-48"
-                />
-              )}
-            </div>
-          </div>
-          {visualState && (
-            <div className="mt-2">
-              <SideConditionBadges cond={visualState.p1Conditions} align="left" />
-            </div>
-          )}
-        </div>
-
-        {/* Object-Pooled Pixel Move/Impact/Weather VFX */}
-        {visualState && (
-          <MoveVfxCanvas
-            field={visualState.field}
-            p1Conditions={visualState.p1Conditions}
-            p2Conditions={visualState.p2Conditions}
-            vfx={enrichedVfx}
-            speed={speed}
-            reducedMotion={reducedMotion}
-          />
-        )}
-
-        {/* Fixed DS Screen Glass Scanline Overlay */}
+        {/* Fixed Screen-Space Glass Scanlines */}
         <div className="ds-scanlines pointer-events-none absolute inset-0 z-20 opacity-20" />
 
-        {/* Weather / Trick Room Badges */}
+        {/* Screen-Space Weather / Trick Room Field Badges */}
         <div className="absolute top-2.5 right-3 z-30 flex flex-wrap justify-end gap-1">
           {weather && (
             <span className="rounded-md border border-[#263045] bg-[#131A26]/90 px-2 py-0.5 text-xs font-semibold text-sky-300">
@@ -453,7 +626,7 @@ export function BattleStage() {
           )}
         </div>
 
-        {/* Opponent HUD Plate */}
+        {/* Screen-Space Opponent HUD Plate (OUTSIDE Camera) */}
         <div className="absolute left-2.5 top-2.5 z-30">
           <HudPlate
             mon={visualState?.p2Active ?? null}
@@ -465,7 +638,7 @@ export function BattleStage() {
           />
         </div>
 
-        {/* Player HUD Plate */}
+        {/* Screen-Space Player HUD Plate (OUTSIDE Camera) */}
         <div className="absolute right-2.5 bottom-2.5 z-30">
           <HudPlate
             mon={visualState?.p1Active ?? null}
