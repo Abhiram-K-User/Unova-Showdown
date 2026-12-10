@@ -191,3 +191,38 @@ export function PixelSparklesIcon({ className = 'h-4 w-4', ...props }: IconProps
     </svg>
   );
 }
+
+export function PixelSettingsIcon({ className = 'h-4 w-4', ...props }: IconProps) {
+  return (
+    <svg viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true" className={className} {...props}>
+      <rect x="7" y="1" width="2" height="2" fill="currentColor" />
+      <rect x="7" y="13" width="2" height="2" fill="currentColor" />
+      <rect x="1" y="7" width="2" height="2" fill="currentColor" />
+      <rect x="13" y="7" width="2" height="2" fill="currentColor" />
+      <rect x="3" y="3" width="2" height="2" fill="currentColor" />
+      <rect x="11" y="3" width="2" height="2" fill="currentColor" />
+      <rect x="3" y="11" width="2" height="2" fill="currentColor" />
+      <rect x="11" y="11" width="2" height="2" fill="currentColor" />
+      <rect x="5" y="3" width="6" height="2" fill="currentColor" />
+      <rect x="5" y="11" width="6" height="2" fill="currentColor" />
+      <rect x="3" y="5" width="2" height="6" fill="currentColor" />
+      <rect x="11" y="5" width="2" height="6" fill="currentColor" />
+      <rect x="5" y="5" width="6" height="6" fill="currentColor" />
+      <rect x="7" y="7" width="2" height="2" fill="#0f141d" />
+    </svg>
+  );
+}
+
+export function PixelLogIcon({ className = 'h-4 w-4', ...props }: IconProps) {
+  return (
+    <svg viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true" className={className} {...props}>
+      <rect x="2" y="2" width="12" height="1" fill="currentColor" />
+      <rect x="2" y="13" width="12" height="1" fill="currentColor" />
+      <rect x="2" y="3" width="1" height="10" fill="currentColor" />
+      <rect x="13" y="3" width="1" height="10" fill="currentColor" />
+      <rect x="4" y="5" width="8" height="1" fill="currentColor" />
+      <rect x="4" y="8" width="8" height="1" fill="currentColor" />
+      <rect x="4" y="11" width="5" height="1" fill="currentColor" />
+    </svg>
+  );
+}

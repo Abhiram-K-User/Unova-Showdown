@@ -15,17 +15,120 @@ function formatEffBadge(eff: number): { label: string; cls: string } | null {
   return null;
 }
 
-export function CommandDeck() {
-  const { phase, choiceState, playerTeam, opponentIntel, visualState, submitPlayerAction } = useBattleStore(
+export function PartyPanel({ variant = 'horizontal' }: { variant?: 'vertical' | 'horizontal' }) {
+  const { phase, choiceState, playerTeam, submitPlayerAction } = useBattleStore(
     useShallow((s) => ({
       phase: s.phase,
       choiceState: s.choiceState,
       playerTeam: s.playerTeam,
-      opponentIntel: s.opponentIntel,
-      visualState: s.visualState,
       submitPlayerAction: s.submitPlayerAction,
     }))
   );
+
+  const canInteract = phase === 'waiting_player' || phase === 'force_switch';
+  const aliveCount = playerTeam.filter((p) => !p.fainted).length;
+  const isVertical = variant === 'vertical';
+
+  return (
+    <section
+      aria-label="Your Party"
+      className={`ds-window rounded-lg overflow-hidden ${isVertical ? 'flex h-full min-h-0 flex-col' : 'p-2 space-y-1.5'}`}
+    >
+      {isVertical ? (
+        <header className="flex items-center justify-between gap-2 border-b-2 border-[#3a4760] bg-[#20293a] px-3 py-1.5 shrink-0">
+          <span className={`font-pixel text-sm font-bold leading-none ${choiceState.mustSwitch ? 'text-amber-300' : 'text-white'}`}>
+            {choiceState.mustSwitch ? 'Switch In (1–6)' : 'Party'}
+          </span>
+          <span className="text-[11px] font-bold text-slate-300 tabular-nums">{aliveCount}/6</span>
+        </header>
+      ) : choiceState.mustSwitch ? (
+        <div className="text-xs font-bold uppercase tracking-wide text-amber-300">
+          Choose Replacement Pokémon (1–6)
+        </div>
+      ) : null}
+
+      <div
+        className={
+          isVertical
+            ? 'thin-scrollbar flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-1.5'
+            : 'grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6'
+        }
+      >
+        {playerTeam.map((mon) => {
+          const canSwitchHere = canInteract && choiceState.canSwitchSlots.includes(mon.slot);
+          const hpPct = Math.max(0, Math.min(100, mon.hpPercent));
+          return (
+            <button
+              key={mon.slot}
+              type="button"
+              disabled={!canSwitchHere}
+              onClick={() => void submitPlayerAction(`switch ${mon.slot}`)}
+              title={`${mon.species} Lv.${mon.level}\nAbility: ${mon.ability}\nItem: ${mon.item}\nStats: Atk ${
+                mon.stats.atk
+              } / Def ${mon.stats.def} / SpA ${mon.stats.spa} / SpD ${mon.stats.spd} / Spe ${
+                mon.stats.spe
+              }\nMoves: ${mon.moves.map((m) => m.name).join(', ')}`}
+              className={`ds-focus-ring relative flex items-center gap-2 rounded-md border-2 px-2 py-1.5 text-left transition-colors ${
+                mon.active
+                  ? 'border-[#38bdf8] bg-[#1a2b42]'
+                  : mon.fainted
+                    ? 'border-[#252c38] bg-[#12161f] opacity-40 cursor-not-allowed'
+                    : canSwitchHere
+                      ? 'border-[#3a4760] bg-[#161d29] hover:border-[#4ade80] hover:bg-[#1a2b28] cursor-pointer'
+                      : 'border-[#283142] bg-[#141923] opacity-65 cursor-not-allowed'
+              }`}
+            >
+              <span className="hidden sm:inline-block absolute right-1.5 top-0.5 text-[9px] font-bold text-slate-400">
+                {choiceState.mustSwitch ? mon.slot : `⇧${mon.slot}`}
+              </span>
+              <img
+                src={getIconSpriteUrl(mon.species, mon.num)}
+                alt={mon.species}
+                className="pixelated h-8 w-8 shrink-0 object-contain"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1 pr-4">
+                  <span className="truncate text-xs font-bold text-slate-100">{mon.species}</span>
+                  {mon.status && (
+                    <span className="rounded-sm bg-amber-500/20 px-1 text-[9px] font-bold uppercase text-amber-300">
+                      {mon.status}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-[#090d14]">
+                  <div
+                    className={`h-full ${
+                      hpPct > 50 ? 'bg-[#22c55e]' : hpPct > 20 ? 'bg-[#eab308]' : 'bg-[#ef4444]'
+                    }`}
+                    style={{ width: `${hpPct}%` }}
+                  />
+                </div>
+                <div className="mt-0.5 truncate text-[10px] text-slate-300">
+                  {mon.fainted ? 'Fainted' : `${Math.round(hpPct)}% · ${mon.item || 'No item'}`}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function CommandDeck() {
+  const { phase, choiceState, playerTeam, opponentIntel, visualState, stageEffect, aiThinking, submitPlayerAction } =
+    useBattleStore(
+      useShallow((s) => ({
+        phase: s.phase,
+        choiceState: s.choiceState,
+        playerTeam: s.playerTeam,
+        opponentIntel: s.opponentIntel,
+        visualState: s.visualState,
+        stageEffect: s.stageEffect,
+        aiThinking: s.aiThinking,
+        submitPlayerAction: s.submitPlayerAction,
+      }))
+    );
   const canInteract = phase === 'waiting_player' || phase === 'force_switch';
   const oppTypes = visualState?.p2Active?.types;
 
@@ -109,19 +212,38 @@ export function CommandDeck() {
   }, [choiceState.moves, activePlayer, activeOpponent, visualState?.field, visualState?.p2Conditions, phase, oppTypes]);
 
   return (
-    <div className="space-y-2">
-      {/* Compact Attack Move Grid */}
-      {!choiceState.mustSwitch && (
-        <div className="sd-panel rounded-md p-2 space-y-1.5">
-          {choiceState.trapped && (
-            <div className="flex justify-end">
-              <span className="rounded bg-rose-950/80 border border-rose-500/40 px-2 py-0.5 text-[10px] font-semibold text-rose-300">
-                Trapped — cannot switch
+    <div className="shrink-0 space-y-2">
+      {/* Compact Command Panel (Merged Dialogue + 2×2 Moves) */}
+      <div className="ds-window rounded-lg overflow-hidden">
+        {/* Merged Gen 5 Dialogue Bar */}
+        <div className="flex items-center justify-between gap-2 border-b-2 border-[#2c374c] bg-[#0f141d] px-3 py-1.5 text-slate-100">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="truncate font-pixel text-sm sm:text-base leading-tight">
+              {stageEffect.caption}
+            </span>
+            {canInteract && (
+              <span aria-hidden="true" className="animate-ds-cursor text-amber-300 text-xs shrink-0">
+                ▼
               </span>
-            </div>
-          )}
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {choiceState.trapped && (
+              <span className="rounded bg-rose-950/90 border border-rose-500/60 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+                Trapped
+              </span>
+            )}
+            {aiThinking && (
+              <span className="rounded-sm border border-sky-400/50 bg-sky-950/80 px-2 py-0.5 text-[11px] font-semibold text-sky-200">
+                AI thinking...
+              </span>
+            )}
+          </div>
+        </div>
 
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        {/* 2×2 Attack Move Grid */}
+        {!choiceState.mustSwitch ? (
+          <div className="grid grid-cols-2 gap-1.5 p-2">
             {choiceState.moves.map((m, idx) => {
               const tc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
               const disabled = !canInteract || m.disabled || m.pp <= 0;
@@ -145,38 +267,38 @@ export function CommandDeck() {
                     borderColor: disabled ? '#2c3442' : tc.hex,
                     background: disabled
                       ? '#151922'
-                      : `linear-gradient(180deg, ${tc.hex}38 0%, ${tc.hex}1c 100%)`,
+                      : `linear-gradient(180deg, ${tc.hex}42 0%, ${tc.hex}1c 100%)`,
                   }}
-                  className={`flex flex-col justify-between rounded border-2 px-2.5 py-2 text-left transition-transform ${
-                    disabled
-                      ? 'opacity-45 cursor-not-allowed'
-                      : 'hover:-translate-y-0.5 hover:brightness-115 active:translate-y-0 cursor-pointer shadow-sm'
+                  className={`ds-btn ds-focus-ring flex flex-col justify-between rounded-md px-2.5 py-2 text-left ${
+                    disabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-1">
-                    <div className="flex items-center gap-1 min-w-0">
-                      <span className="hidden sm:inline-block rounded-sm bg-black/40 px-1 font-pixel text-[9px] text-slate-400">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="hidden sm:inline-block rounded-sm bg-black/45 px-1.5 py-0 text-[10px] font-bold text-slate-300">
                         {idx + 1}
                       </span>
-                      <span className="font-bold text-xs sm:text-[13px] text-white leading-tight truncate">
+                      <span className="font-bold text-xs sm:text-sm text-white leading-tight truncate">
                         {m.name}
                       </span>
                     </div>
                     {effBadge && (
-                      <span className={`shrink-0 rounded-sm border px-1 py-0 text-[9px] font-bold ${effBadge.cls}`}>
+                      <span className={`shrink-0 rounded-sm border px-1 py-0 text-[10px] font-bold ${effBadge.cls}`}>
                         {effBadge.label}
                       </span>
                     )}
                   </div>
 
-                  <div className="mt-2 flex items-center justify-between gap-1 text-[10px]">
-                    <span className={`rounded-sm px-1.5 py-0.5 font-bold uppercase ${tc.bg} ${tc.text}`}>
-                      {m.type}
-                    </span>
-                    <span className="text-slate-300 font-medium truncate">
-                      {dmgLabel ?? (m.category === 'Status' ? 'Status' : `BP ${displayBP || '—'}`)}
-                    </span>
-                    <span className="font-pixel text-[10px] text-slate-200 shrink-0">
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={`rounded-sm px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none ${tc.bg} ${tc.text}`}>
+                        {m.type}
+                      </span>
+                      <span className="text-[11px] text-slate-300 font-medium truncate">
+                        {dmgLabel ?? (m.category === 'Status' ? 'Status' : `BP ${displayBP || '—'}`)}
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-slate-100 shrink-0 tabular-nums">
                       {m.pp}/{m.maxpp}
                     </span>
                   </div>
@@ -184,75 +306,16 @@ export function CommandDeck() {
               );
             })}
           </div>
-        </div>
-      )}
-
-      {/* Compact Switch Strip */}
-      <div className="sd-panel rounded-md p-2 space-y-1.5">
-        {choiceState.mustSwitch && (
-          <div className="text-[11px] font-bold uppercase tracking-wide text-amber-300">
-            Choose Replacement Pokémon (1–6)
+        ) : (
+          <div className="px-3 py-2 text-xs font-bold text-amber-300">
+            Choose a replacement Pokémon from the party panel (Keys 1–6).
           </div>
         )}
+      </div>
 
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
-          {playerTeam.map((mon) => {
-            const canSwitchHere = canInteract && choiceState.canSwitchSlots.includes(mon.slot);
-            const hpPct = Math.max(0, Math.min(100, mon.hpPercent));
-            return (
-              <button
-                key={mon.slot}
-                type="button"
-                disabled={!canSwitchHere}
-                onClick={() => void submitPlayerAction(`switch ${mon.slot}`)}
-                title={`${mon.species} Lv.${mon.level}\nAbility: ${mon.ability}\nItem: ${mon.item}\nStats: Atk ${
-                  mon.stats.atk
-                } / Def ${mon.stats.def} / SpA ${mon.stats.spa} / SpD ${mon.stats.spd} / Spe ${
-                  mon.stats.spe
-                }\nMoves: ${mon.moves.map((m) => m.name).join(', ')}`}
-                className={`relative flex items-center gap-1.5 rounded border px-2 py-1.5 text-left transition-colors ${
-                  mon.active
-                    ? 'border-sky-400 bg-[#1e2c42]'
-                    : mon.fainted
-                      ? 'border-[#252c38] bg-[#13171f] opacity-40 cursor-not-allowed'
-                      : canSwitchHere
-                        ? 'border-[#3a4559] bg-[#161c26] hover:border-emerald-400 hover:bg-[#1c2b28] cursor-pointer'
-                        : 'border-[#28303d] bg-[#141820] opacity-65 cursor-not-allowed'
-                }`}
-              >
-                <span className="hidden sm:inline-block absolute right-1 top-0.5 font-pixel text-[8px] text-slate-500">
-                  {choiceState.mustSwitch ? mon.slot : `⇧${mon.slot}`}
-                </span>
-                <img
-                  src={getIconSpriteUrl(mon.species, mon.num)}
-                  alt={mon.species}
-                  className="pixelated h-8 w-8 shrink-0 object-contain"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1 pr-3">
-                    <span className="truncate text-[11px] font-bold text-slate-100">{mon.species}</span>
-                    {mon.status && (
-                      <span className="rounded-sm bg-amber-500/20 px-1 text-[8px] font-bold uppercase text-amber-300">
-                        {mon.status}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-sm bg-[#0b0e14]">
-                    <div
-                      className={`h-full ${
-                        hpPct > 50 ? 'bg-[#22c55e]' : hpPct > 20 ? 'bg-[#eab308]' : 'bg-[#ef4444]'
-                      }`}
-                      style={{ width: `${hpPct}%` }}
-                    />
-                  </div>
-                  <div className="mt-0.5 truncate text-[9px] text-slate-400">
-                    {mon.fainted ? 'Fainted' : `${Math.round(hpPct)}% • ${mon.item || 'No item'}`}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+      {/* Horizontal Party Strip on < 1280px screens */}
+      <div className="xl:hidden">
+        <PartyPanel variant="horizontal" />
       </div>
     </div>
   );

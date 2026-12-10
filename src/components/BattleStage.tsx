@@ -131,7 +131,7 @@ const HudPlate = memo(function HudPlate({
   const statusBadge = mon.status ? STATUS_BADGES[mon.status] : null;
 
   return (
-    <div className="gen5-hud w-56 sm:w-68 px-3 py-2 text-slate-100 select-none">
+    <div className="gen5-hud w-48 sm:w-60 xl:w-64 px-2.5 py-1.5 text-slate-100 select-none">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="font-bold text-xs sm:text-sm text-white truncate">{mon.name}</span>
@@ -141,12 +141,12 @@ const HudPlate = memo(function HudPlate({
             </span>
           )}
           {statusBadge && (
-            <span className={`rounded-sm border px-1 py-0 text-[9px] font-pixel font-bold ${statusBadge.cls}`}>
+            <span className={`rounded-sm border px-1 py-0 text-[9px] font-bold ${statusBadge.cls}`}>
               {statusBadge.label}
             </span>
           )}
         </div>
-        <span className="font-pixel text-[11px] font-bold text-amber-300 shrink-0">Lv{mon.level}</span>
+        <span className="text-[11px] font-bold text-amber-300 shrink-0 tabular-nums">Lv{mon.level}</span>
       </div>
 
       {/* Types + Party Pokéballs */}
@@ -202,17 +202,17 @@ const HudPlate = memo(function HudPlate({
       </div>
 
       {/* Gen 5 HP Track */}
-      <div className="mt-1.5 flex items-center gap-1.5">
-        <span className="rounded-sm bg-[#11151d] px-1 py-0.5 font-pixel text-[9px] font-bold text-amber-400 border border-slate-600">
+      <div className="mt-1 flex items-center gap-1.5">
+        <span className="rounded-sm bg-[#11151d] px-1 py-0.5 text-[9px] font-bold text-amber-400 border border-slate-600">
           HP
         </span>
-        <div className="h-2.5 flex-1 overflow-hidden rounded-sm border border-slate-500 bg-[#0b0e14] p-[1px]">
+        <div className="h-2 flex-1 overflow-hidden rounded-sm border border-slate-500 bg-[#0b0e14] p-[1px]">
           <div
             className={`h-full transition-all duration-700 ease-out ${getHpColor(hpPct)}`}
             style={{ width: `${hpPct}%` }}
           />
         </div>
-        <span className="font-pixel text-[10px] font-bold text-slate-200 w-14 text-right">
+        <span className="text-[10px] font-bold text-slate-200 w-13 text-right tabular-nums">
           {isPlayer ? `${mon.hp}/${mon.maxhp}` : `${Math.ceil(hpPct)}%`}
         </span>
       </div>
@@ -281,10 +281,8 @@ export function BattleStage() {
     visualState,
     opponentIntel,
     arena,
-    phase,
     stageEffect,
     activeVfx,
-    aiThinking,
     movingCamera,
     callouts,
   } = useBattleStore(
@@ -292,10 +290,8 @@ export function BattleStage() {
       visualState: s.visualState,
       opponentIntel: s.opponentIntel,
       arena: s.arena,
-      phase: s.phase,
       stageEffect: s.stageEffect,
       activeVfx: s.activeVfx,
-      aiThinking: s.aiThinking,
       movingCamera: s.movingCamera,
       callouts: s.callouts,
     }))
@@ -426,15 +422,14 @@ export function BattleStage() {
   }, []);
 
   const weather = visualState?.field.weather;
-  const awaitingPlayer = phase === 'waiting_player' || phase === 'force_switch';
   const p1Callouts = useMemo(() => callouts.filter((c) => c.side === 'p1'), [callouts]);
   const p2Callouts = useMemo(() => callouts.filter((c) => c.side === 'p2'), [callouts]);
 
   return (
-    <div className="sd-panel overflow-hidden rounded-md">
-      {/* Main 16:10 Gen 5 Battle Viewport */}
+    <div className="ds-window overflow-hidden rounded-lg flex-1 min-h-0 flex flex-col">
+      {/* Fluid Gen 5 Battle Viewport */}
       <div
-        className={`relative h-[320px] sm:h-[380px] w-full overflow-hidden bg-gradient-to-b ${theme.sky} ${
+        className={`relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden bg-gradient-to-b ${theme.sky} ${
           stageEffect.stageShake ? 'animate-stage-shake' : ''
         }`}
       >
@@ -500,7 +495,7 @@ export function BattleStage() {
                     shiny={visualState.p2Active.shiny}
                     substitute={visualState.p2Active.substitute}
                     animState={stageEffect.p2Anim}
-                    sizeClass="h-28 w-28 sm:h-36 sm:w-36"
+                    sizeClass="h-24 w-24 sm:h-32 sm:w-32 2xl:h-40 2xl:w-40"
                   />
                 )}
               </div>
@@ -529,7 +524,7 @@ export function BattleStage() {
                     shiny={visualState.p1Active.shiny}
                     substitute={visualState.p1Active.substitute}
                     animState={stageEffect.p1Anim}
-                    sizeClass="h-32 w-32 sm:h-44 sm:w-44"
+                    sizeClass="h-28 w-28 sm:h-36 sm:w-36 xl:h-40 xl:w-40 2xl:h-48 2xl:w-48"
                   />
                 )}
               </div>
@@ -593,19 +588,6 @@ export function BattleStage() {
             isPlayer={true}
           />
         </div>
-      </div>
-
-      {/* Gen 5 DS Dialogue Bar */}
-      <div className="gen5-textbox flex items-center justify-between gap-3 px-3.5 py-2.5 text-slate-100">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="truncate font-pixel text-xs sm:text-sm">{stageEffect.caption}</span>
-          {awaitingPlayer && <span className="animate-bounce text-amber-400 text-xs">▼</span>}
-        </div>
-        {aiThinking && (
-          <span className="shrink-0 rounded-sm border border-sky-400/40 bg-sky-950/70 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
-            AI thinking...
-          </span>
-        )}
       </div>
     </div>
   );

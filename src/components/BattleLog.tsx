@@ -54,10 +54,13 @@ export function BattleLog() {
   );
 
   const [copiedDaily, setCopiedDaily] = useState(false);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const logScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = logScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [battleLog.length]);
 
   const handleCopyReplay = () => {
@@ -85,30 +88,30 @@ export function BattleLog() {
   const diffRecord = careerStats[difficulty];
 
   return (
-    <div className="flex h-full flex-col gap-2">
+    <div className="flex h-full min-h-0 flex-col gap-2">
       {/* Post-Match Result Box */}
       {phase === 'ended' && (
         <div
-          className={`sd-panel rounded-md p-3 space-y-2 border-l-4 ${
+          className={`ds-window shrink-0 rounded-lg p-3 space-y-2 border-l-4 ${
             winner === 'p1' ? 'border-l-emerald-400' : 'border-l-rose-400'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="font-pixel text-xs font-bold text-white">
+            <div className="font-pixel text-sm font-bold text-white">
               {winner === 'p1' ? 'YOU WON!' : winner === 'p2' ? 'YOU LOST' : 'DRAW'}
             </div>
-            <div className="text-[10px] font-semibold text-slate-300">
+            <div className="text-[11px] font-semibold text-slate-300">
               {difficulty.toUpperCase()}: {diffRecord.wins}W–{diffRecord.losses}L (Best {diffRecord.bestStreak})
             </div>
           </div>
 
           {isDailyRun && lastDailyResult && (
-            <div className="rounded border border-amber-500/40 bg-amber-950/35 p-2 space-y-1.5 text-xs">
+            <div className="ds-well rounded p-2 space-y-1.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-pixel text-[10px] font-bold text-amber-300">
-                  DAILY #{lastDailyResult.challengeNumber} • {lastDailyResult.score.toLocaleString()}
+                <span className="font-pixel text-sm font-bold text-amber-300">
+                  DAILY #{lastDailyResult.challengeNumber} · {lastDailyResult.score.toLocaleString()}
                 </span>
-                <span className="text-[10px] font-semibold text-amber-200">
+                <span className="text-[11px] font-semibold text-amber-200">
                   Streak {dailyProgress.dailyStreak}🔥
                 </span>
               </div>
@@ -121,7 +124,7 @@ export function BattleLog() {
               <button
                 type="button"
                 onClick={handleCopyDaily}
-                className="w-full rounded border border-amber-400/60 bg-amber-900/50 py-1 text-[11px] font-bold text-amber-100 hover:bg-amber-800/60 cursor-pointer"
+                className="ds-btn ds-btn-gold w-full rounded py-1 text-xs font-bold cursor-pointer"
               >
                 {copiedDaily ? 'Copied Daily Card!' : 'Copy Daily Share Card'}
               </button>
@@ -132,7 +135,7 @@ export function BattleLog() {
             <button
               type="button"
               onClick={() => handlePlayRandomOrCustom()}
-              className="rounded border border-sky-400 bg-[#2563eb] py-1.5 text-xs font-bold text-white hover:bg-[#3b82f6] cursor-pointer"
+              className="ds-btn ds-btn-primary rounded py-1.5 text-xs font-bold cursor-pointer"
             >
               {battleMode === 'custom' ? 'New Opponent' : 'New Random'}
             </button>
@@ -140,7 +143,7 @@ export function BattleLog() {
               <button
                 type="button"
                 onClick={() => void startDailyBattle()}
-                className="rounded border border-amber-400/60 bg-amber-900/50 py-1.5 text-xs font-bold text-amber-100 hover:bg-amber-800/60 cursor-pointer"
+                className="ds-btn ds-btn-gold rounded py-1.5 text-xs font-bold cursor-pointer"
               >
                 Retry Daily
               </button>
@@ -148,7 +151,7 @@ export function BattleLog() {
               <button
                 type="button"
                 onClick={() => handlePlayRandomOrCustom(matchup?.seed)}
-                className="rounded border border-[#3a4559] bg-[#222a38] py-1.5 text-xs font-bold text-slate-200 hover:bg-[#2c3648] cursor-pointer"
+                className="ds-btn ds-btn-neutral rounded py-1.5 text-xs font-bold cursor-pointer"
               >
                 Rematch Seed
               </button>
@@ -157,22 +160,27 @@ export function BattleLog() {
         </div>
       )}
 
-      {/* Minimal Scrollable Battle Log */}
-      <div className="sd-panel flex-1 min-h-[300px] max-h-[540px] flex flex-col rounded-md overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#2c3545] bg-[#161b24] px-3 py-1.5 text-[11px]">
-          <span className="font-bold uppercase tracking-wide text-slate-300">Log</span>
+      {/* Internally Scrollable Battle Log */}
+      <div className="ds-window flex-1 min-h-[240px] lg:min-h-0 flex flex-col rounded-lg overflow-hidden">
+        <div className="flex items-center justify-between border-b-2 border-[#3a4760] bg-[#20293a] px-3 py-1.5 shrink-0">
+          <span className="font-pixel text-sm font-bold uppercase tracking-wide text-white leading-none">
+            Battle Log
+          </span>
           <button
             type="button"
             onClick={handleCopyReplay}
-            className="font-semibold text-sky-300 hover:underline cursor-pointer"
+            className="text-xs font-bold text-sky-300 hover:underline cursor-pointer"
           >
             Copy
           </button>
         </div>
 
-        <div className="thin-scrollbar flex-1 overflow-y-auto bg-[#13171f] px-3 py-2 space-y-1 text-xs leading-relaxed">
+        <div
+          ref={logScrollRef}
+          className="thin-scrollbar flex-1 min-h-0 overflow-y-auto bg-[#0f141d] px-3 py-2 space-y-1 text-xs leading-relaxed"
+        >
           {battleLog.length === 0 ? (
-            <div className="text-slate-500 italic">Waiting for battle events...</div>
+            <div className="text-slate-400 italic">Waiting for battle events...</div>
           ) : (
             battleLog.map((entry) => (
               <div key={entry.id} className={TONE_CLASS[entry.tone]}>
@@ -180,7 +188,6 @@ export function BattleLog() {
               </div>
             ))
           )}
-          <div ref={bottomRef} />
         </div>
       </div>
     </div>
