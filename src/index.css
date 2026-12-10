@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Chakra Petch', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: 'Chakra Petch', system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    background-color: #141820;
+    color: #e6ecf5;
+    overflow-x: hidden;
+  }
+}
+
+.font-pixel {
+  font-family: 'Pixelify Sans', 'Courier New', monospace;
+  letter-spacing: 0.01em;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Authentic Showdown / Gen 5 DS surface panels */
+.sd-panel {
+  background: #1b212b;
+  border: 1px solid #313b4b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.sd-panel-inset {
+  background: #13171f;
+  border: 1px solid #28303e;
+}
+
+/* Gen 5 Black 2 / White 2 style angled HUD plate */
+.gen5-hud {
+  background: linear-gradient(180deg, rgba(28, 34, 45, 0.95) 0%, rgba(15, 19, 27, 0.96) 100%);
+  border: 2px solid #cbd5e1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 3px 10px rgba(0, 0, 0, 0.65);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
+/* Gen 5 DS bottom dialogue frame */
+.gen5-textbox {
+  background: linear-gradient(180deg, #1a2130 0%, #101520 100%);
+  border-top: 2px solid #94a3b8;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Subtle DS LCD scanline overlay on battle stage */
+.ds-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.08) 0px,
+    rgba(0, 0, 0, 0.08) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+/* Floating combat callout popups */
+@keyframes callout-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.8);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.06);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.92);
+  }
+}
+
+.animate-callout-float {
+  animation: callout-float 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes hit-flash {
+  0%, 100% { filter: brightness(1); opacity: 1; transform: translateX(0) scale(1, 1); }
+  12% { filter: brightness(3.4) contrast(1.4); opacity: 0.35; transform: translate(-8px, 2px) scale(1.06, 0.91); }
+  28% { filter: brightness(1); opacity: 1; transform: translate(7px, -2px) scale(0.96, 1.04); }
+  45% { filter: brightness(2.7); opacity: 0.4; transform: translate(-5px, 1px) scale(1.03, 0.96); }
+  65% { filter: brightness(1); opacity: 1; transform: translate(3px, 0) scale(1, 1); }
+  82% { filter: brightness(1.8); opacity: 0.72; transform: translate(-2px, 0) scale(1, 1); }
+}
+
+.animate-hit {
+  animation: hit-flash 0.72s ease-out;
+}
+
+@keyframes lunge-player {
+  0% { transform: translate(0, 0) scale(1, 1); }
+  16% { transform: translate(-6px, 4px) scale(1.08, 0.9); }
+  45% { transform: translate(42px, -20px) scale(1.1, 1.04); }
+  100% { transform: translate(0, 0) scale(1, 1); }
+}
+
+.animate-lunge-player {
+  animation: lunge-player 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes lunge-opponent {
+  0% { transform: translate(0, 0) scale(1, 1); }
+  16% { transform: translate(6px, -4px) scale(1.08, 0.9); }
+  45% { transform: translate(-42px, 20px) scale(1.1, 1.04); }
+  100% { transform: translate(0, 0) scale(1, 1); }
+}
+
+.animate-lunge-opponent {
+  animation: lunge-opponent 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes faint-drop {
+  0% { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(48px) scale(0.82); opacity: 0; }
+}
+
+.animate-faint {
+  animation: faint-drop 0.85s ease-in forwards;
+}
+
+@keyframes send-out {
+  0% { transform: scale(0.15) translateY(20px); filter: brightness(4); opacity: 0.2; }
+  60% { transform: scale(1.1) translateY(-6px); filter: brightness(1.8); opacity: 1; }
+  100% { transform: scale(1) translateY(0); filter: brightness(1); opacity: 1; }
+}
+
+.animate-send-out {
+  animation: send-out 0.68s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+
+@keyframes stage-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 3px); }
+  40% { transform: translate(6px, -4px); }
+  60% { transform: translate(-4px, -2px); }
+  80% { transform: translate(4px, 3px); }
+}
+
+.animate-stage-shake {
+  animation: stage-shake 0.48s ease-out;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: #11161e;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 3px;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
