@@ -4,13 +4,12 @@ import { pokemonAudio } from '../audio/PokemonAudioEngine';
 import { getDailyChallengeNumber, getDailyDateKey } from '../store/dailySeed';
 import { prewarmMatchupGenerator, useBattleStore } from '../store/useBattleStore';
 import type { AIDifficulty, PlaybackSpeed } from '../types/battle';
+import { AboutModal } from './ui/AboutModal';
 import { DsButton } from './ui/DsButton';
-import { DsWindow, type DsHeaderTone } from './ui/DsWindow';
+import { DsWindow } from './ui/DsWindow';
 import {
   PixelCalendarIcon,
-  PixelCheckIcon,
   PixelChevronIcon,
-  PixelCrownIcon,
   PixelCursorIcon,
   PixelFlameIcon,
   PixelMusicIcon,
@@ -26,65 +25,45 @@ const DIFFICULTIES: Array<{
   trainer: string;
   sprite: string;
   tierLabel: string;
-  headerTone: DsHeaderTone;
-  tagline: string;
-  cardBorderCls: string;
-  topBarCls: string;
+  colorHex: string;
   badgeCls: string;
-  glowStyle: string;
-  barFillCls: string;
+  tagline: string;
 }> = [
   {
     id: 'easy',
     trainer: 'Youngster',
     sprite: '/sprites/trainers/youngster.png',
     tierLabel: 'Easy',
-    headerTone: 'easy',
+    colorHex: '#22C55E',
+    badgeCls: 'border-[#22C55E]/40 bg-[#22C55E]/10 text-[#4ADE80]',
     tagline: 'Casual route battler learning Unova fundamentals.',
-    cardBorderCls: 'border-[#4ade80] bg-[#14231c]',
-    topBarCls: 'bg-[#16a34a]',
-    badgeCls: 'border-[#4ade80]/70 bg-[#14532d] text-[#dcfce7]',
-    glowStyle: 'radial-gradient(circle, rgba(34,197,94,0.28) 0%, rgba(34,197,94,0) 70%)',
-    barFillCls: 'bg-[#22c55e]',
   },
   {
     id: 'normal',
     trainer: 'Ace Trainer',
     sprite: '/sprites/trainers/acetrainer-m.png',
     tierLabel: 'Normal',
-    headerTone: 'normal',
+    colorHex: '#3B82F6',
+    badgeCls: 'border-[#3B82F6]/40 bg-[#3B82F6]/10 text-[#60A5FA]',
     tagline: 'Balanced strategist playing STAB & type matchups.',
-    cardBorderCls: 'border-[#38bdf8] bg-[#13202e]',
-    topBarCls: 'bg-[#0284c7]',
-    badgeCls: 'border-[#38bdf8]/70 bg-[#0c4a6e] text-[#e0f2fe]',
-    glowStyle: 'radial-gradient(circle, rgba(56,189,248,0.28) 0%, rgba(56,189,248,0) 70%)',
-    barFillCls: 'bg-[#38bdf8]',
   },
   {
     id: 'hard',
     trainer: 'Subway Boss Ingo',
     sprite: '/sprites/trainers/ingo.png',
     tierLabel: 'Hard',
-    headerTone: 'hard',
+    colorHex: '#A855F7',
+    badgeCls: 'border-[#A855F7]/40 bg-[#A855F7]/10 text-[#C084FC]',
     tagline: 'Battle Subway veteran setting hazards & pivots.',
-    cardBorderCls: 'border-[#c084fc] bg-[#1e172c]',
-    topBarCls: 'bg-[#7c3aed]',
-    badgeCls: 'border-[#c084fc]/70 bg-[#4c1d95] text-[#f3e8ff]',
-    glowStyle: 'radial-gradient(circle, rgba(168,85,247,0.28) 0%, rgba(168,85,247,0) 70%)',
-    barFillCls: 'bg-[#a855f7]',
   },
   {
     id: 'master',
     trainer: 'Champion Iris',
     sprite: '/sprites/trainers/iris.png',
     tierLabel: 'Master',
-    headerTone: 'master',
+    colorHex: '#EF4444',
+    badgeCls: 'border-[#EF4444]/40 bg-[#EF4444]/10 text-[#F87171]',
     tagline: 'Unova Champion reading sets with 2-ply foresight.',
-    cardBorderCls: 'border-[#fbbf24] bg-[#26171d]',
-    topBarCls: 'bg-gradient-to-r from-[#dc2626] to-[#d97706]',
-    badgeCls: 'border-[#fbbf24]/80 bg-[#7f1d1d] text-[#fef3c7]',
-    glowStyle: 'radial-gradient(circle, rgba(239,68,68,0.28) 0%, rgba(234,179,8,0.12) 48%, rgba(239,68,68,0) 72%)',
-    barFillCls: 'bg-gradient-to-r from-[#ef4444] to-[#eab308]',
   },
 ];
 
@@ -196,6 +175,7 @@ export function SetupScreen() {
   const [importError, setImportError] = useState<string | null>(null);
   const [launchingKind, setLaunchingKind] = useState<'main' | 'daily' | null>(null);
   const [showOptions, setShowOptions] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   useEffect(() => {
     prewarmMatchupGenerator();
@@ -213,11 +193,13 @@ export function SetupScreen() {
   const activeUndefeated = activeRecord.wins > 0 && activeRecord.losses === 0;
 
   let totalWins = 0;
+  let totalBattles = 0;
   let bestWinRate: number | null = null;
   for (const tier of DIFFICULTIES) {
     const rec = careerStats[tier.id];
-    totalWins += rec.wins;
     const total = rec.wins + rec.losses;
+    totalWins += rec.wins;
+    totalBattles += total;
     if (total > 0) {
       const rate = Math.round((rec.wins / total) * 100);
       if (bestWinRate === null || rate > bestWinRate) bestWinRate = rate;
@@ -267,157 +249,150 @@ export function SetupScreen() {
   };
 
   return (
-    <div className="ds-backdrop min-h-screen flex flex-col text-[#eef2f7]">
-      {/* Sticky Slim DS Top Bar */}
-      <header className="sticky top-0 z-30 border-b-2 border-[#3a4760] bg-[#141925]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
+    <div className="ds-backdrop min-h-dvh flex flex-col text-[#E6EAF2]">
+      {/* Sticky Slim Header */}
+      <header className="sticky top-0 z-30 border-b border-[#263045] bg-[#131A26]/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-6">
+          <div className="flex items-center gap-3 min-w-0">
             <PixelPokeballIcon className="h-6 w-6 shrink-0" />
-            <h1 className="font-arcade text-xs sm:text-sm tracking-tight text-white truncate">
+            <h1 className="font-pixel text-base sm:text-xl font-bold text-[#E6EAF2] truncate">
               UNOVA SHOWDOWN
             </h1>
-            <span className="shrink-0 rounded-sm border-2 border-[#0f172a] bg-[#eef2f7] px-2 py-0.5 font-pixel text-sm font-bold leading-none text-[#10141c]">
-              GEN V
+            <span className="hidden sm:inline-flex rounded-md border border-[#263045] bg-[#1A2333] px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+              Gen 5
             </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <DsButton
               size="sm"
-              variant={sfxEnabled ? 'primary' : 'neutral'}
+              variant={sfxEnabled ? 'secondary' : 'ghost'}
               aria-pressed={sfxEnabled}
               aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+              title={sfxEnabled ? 'SFX: On (click to mute)' : 'SFX: Off (click to enable)'}
               onClick={() => setSfxEnabled(!sfxEnabled)}
               className="gap-1.5"
             >
-              {sfxEnabled ? <PixelSpeakerIcon className="h-4 w-4" /> : <PixelSpeakerOffIcon className="h-4 w-4" />}
-              <span className="font-pixel text-sm leading-none">SFX</span>
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-xs ${sfxEnabled ? 'bg-[#86efac]' : 'bg-slate-500'}`}
-              />
+              {sfxEnabled ? <PixelSpeakerIcon className="h-4 w-4 text-[#3B82F6]" /> : <PixelSpeakerOffIcon className="h-4 w-4" />}
+              <span className="hidden sm:inline">SFX</span>
             </DsButton>
 
             <DsButton
               size="sm"
-              variant={bgmEnabled ? 'primary' : 'neutral'}
+              variant={bgmEnabled ? 'secondary' : 'ghost'}
               aria-pressed={bgmEnabled}
               aria-label={bgmEnabled ? 'Mute background music' : 'Enable background music'}
+              title={bgmEnabled ? 'BGM: On (click to mute)' : 'BGM: Off (click to enable)'}
               onClick={() => setBgmEnabled(!bgmEnabled)}
               className="gap-1.5"
             >
-              <PixelMusicIcon className="h-4 w-4" />
-              <span className="font-pixel text-sm leading-none">BGM</span>
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-xs ${bgmEnabled ? 'bg-[#86efac]' : 'bg-slate-500'}`}
-              />
+              <PixelMusicIcon className={`h-4 w-4 ${bgmEnabled ? 'text-[#3B82F6]' : ''}`} />
+              <span className="hidden sm:inline">BGM</span>
+            </DsButton>
+
+            <DsButton size="sm" variant="ghost" onClick={() => setAboutOpen(true)}>
+              About
             </DsButton>
           </div>
         </div>
       </header>
 
-      {/* Dual-Screen DS Lobby Workspace */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-5 sm:py-7">
-        <div className="grid gap-4 lg:grid-cols-12 lg:items-stretch">
-          {/* TOP SCREEN: Hero + Career Stats + Selected Challenger Showcase */}
+      {/* Vertically Centered 12-Column Grid */}
+      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-center px-6 py-8">
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-stretch">
+          {/* Left Panel: Hero Summary + Selected Challenger Dossier */}
           <DsWindow
-            title="Top Screen · Challenger Dossier"
-            headerTone={activeTier.headerTone}
-            rightSlot={
-              <span className="rounded-sm border border-white/30 bg-black/30 px-2 py-0.5 font-pixel text-sm font-bold leading-none">
-                {activeTier.tierLabel}
-              </span>
-            }
-            className="lg:col-span-5 flex flex-col animate-ds-card-in"
-            bodyClassName="flex-1 flex flex-col justify-between gap-4 p-4 sm:p-5"
+            title="CHALLENGER"
+            topAccentColor={activeTier.colorHex}
+            className="lg:col-span-5 flex flex-col"
+            bodyClassName="flex-1 flex flex-col justify-between gap-6 p-6"
           >
-            {/* Wordmark Tagline + Career Stats */}
-            <div className="space-y-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="font-pixel text-lg sm:text-xl font-bold text-white leading-tight">
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-[28px] font-bold text-[#E6EAF2] leading-tight">
                   Gen 5 Random Battles
+                </h2>
+                <p className="text-sm text-[#8A94A8]">
+                  Authentic #001–#649 mechanics, balanced teams, 4 AI tiers.
                 </p>
-                <span className="text-xs font-semibold text-slate-300 shrink-0">#001–#649</span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div className="ds-well rounded-md px-2.5 py-2 text-center">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Total Wins
+              <div className="grid grid-cols-3 gap-4">
+                <div className="ds-well p-4">
+                  <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                    Wins
                   </div>
-                  <div className="font-pixel text-lg font-bold text-white leading-snug">{totalWins}</div>
+                  <div className="mt-1 text-xl font-bold text-[#E6EAF2] tabular-nums">{totalWins}</div>
                 </div>
-                <div className="ds-well rounded-md px-2.5 py-2 text-center">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <div className="ds-well p-4">
+                  <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
                     Best Rate
                   </div>
-                  <div className="font-pixel text-lg font-bold text-sky-300 leading-snug">
+                  <div className="mt-1 text-xl font-bold text-[#E6EAF2] tabular-nums">
                     {bestWinRate !== null ? `${bestWinRate}%` : '—'}
                   </div>
                 </div>
-                <div className="ds-well rounded-md px-2.5 py-2 text-center">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Streak
+                <div className="ds-well p-4">
+                  <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F5B53F]">
+                    Daily Streak
                   </div>
-                  <div className="inline-flex items-center justify-center gap-1 font-pixel text-lg font-bold text-amber-300 leading-snug">
+                  <div className="mt-1 inline-flex items-center gap-1.5 text-xl font-bold text-[#F5B53F] tabular-nums">
                     <PixelFlameIcon className="h-4 w-4" />
                     <span>{dailyProgress.dailyStreak}</span>
                   </div>
                 </div>
               </div>
+
+              {totalBattles === 0 && (
+                <p className="text-xs text-[#8A94A8]">
+                  No battles yet — pick a challenger to start.
+                </p>
+              )}
             </div>
 
-            {/* Selected Challenger Spotlight */}
-            <div className="ds-well relative flex-1 flex flex-col justify-between overflow-hidden rounded-lg p-4">
+            {/* Selected Challenger Showcase (flat raised surface, crisp sprite on elliptical shadow) */}
+            <div className="ds-well flex-1 flex flex-col justify-between gap-4 p-6">
               <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`rounded-sm border px-2 py-0.5 font-pixel text-sm font-bold leading-none ${activeTier.badgeCls}`}
-                >
+                <span className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${activeTier.badgeCls}`}>
                   {activeTier.tierLabel} Tier
                 </span>
                 {activeUndefeated && (
-                  <span className="inline-flex items-center gap-1 rounded-sm border border-[#fde047]/70 bg-[#78350f]/80 px-2 py-0.5 font-pixel text-sm font-bold leading-none text-[#fef08a]">
-                    <PixelCrownIcon className="h-3.5 w-3.5" />
+                  <span className="rounded-md border border-[#263045] bg-[#131A26] px-2.5 py-1 text-xs font-semibold text-[#E6EAF2]">
                     Undefeated
                   </span>
                 )}
               </div>
 
-              <div className="relative my-3 flex flex-col items-center justify-center py-2">
-                <div
-                  className="pointer-events-none absolute inset-x-4 top-0 bottom-2 rounded-full"
-                  style={{ background: activeTier.glowStyle }}
-                />
-                <div className="pointer-events-none absolute bottom-1 h-4 w-32 rounded-[100%] border border-white/15 bg-black/55" />
+              <div className="relative flex flex-col items-center justify-center py-2">
+                <div className="pointer-events-none absolute bottom-1 h-4 w-32 rounded-[100%] bg-black/50" />
                 <img
                   key={activeTier.sprite}
                   src={activeTier.sprite}
                   alt={activeTier.trainer}
                   decoding="async"
-                  className="pixelated animate-ds-bob relative z-10 h-28 w-28 sm:h-32 sm:w-32 object-contain object-bottom drop-shadow-[0_6px_0_rgba(0,0,0,0.45)]"
+                  className="pixelated relative z-10 h-32 w-32 object-contain object-bottom"
                 />
               </div>
 
-              <div className="space-y-2 border-t border-white/10 pt-3">
+              <div className="space-y-2 border-t border-[#263045] pt-4">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-pixel text-xl font-bold text-white leading-tight">
-                    {activeTier.trainer}
-                  </h3>
-                  <span className="text-xs font-bold text-slate-200 shrink-0">
+                  <div className="text-xl font-bold text-[#E6EAF2]">{activeTier.trainer}</div>
+                  <span className="text-sm font-semibold text-[#E6EAF2] tabular-nums">
                     {activeTotal > 0 ? `${activeRecord.wins}W–${activeRecord.losses}L` : '0W–0L'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed">{activeTier.tagline}</p>
+                <p className="text-sm text-[#8A94A8]">{activeTier.tagline}</p>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300">
-                    <span>Matchup Win Rate</span>
-                    <span>{activeTotal > 0 ? `${activeWinPct}%` : 'Unplayed'}</span>
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-xs text-[#8A94A8]">
+                    <span className="uppercase tracking-[0.08em]">Win Rate</span>
+                    <span className="font-semibold text-[#E6EAF2] tabular-nums">
+                      {activeTotal > 0 ? `${activeWinPct}%` : 'No matches yet'}
+                    </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-xs border border-[#3a4760] bg-[#090d14]">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#0B0F17]">
                     <div
-                      className={`h-full transition-all duration-200 ${activeTier.barFillCls}`}
+                      className="h-full bg-[#3B82F6] transition-all duration-200"
                       style={{ width: `${activeTotal > 0 ? activeWinPct : 0}%` }}
                     />
                   </div>
@@ -426,35 +401,27 @@ export function SetupScreen() {
             </div>
           </DsWindow>
 
-          {/* Subtle DS Hardware Hinge Divider (stacked mobile/tablet view) */}
-          <div className="ds-hinge lg:hidden my-0.5" aria-hidden="true" />
-
-          {/* BOTTOM SCREEN: Touch Controls, Opponent Picker, Mode & CTAs */}
+          {/* Right Panel: Challenger Picker, Team Setup & Primary Action */}
           <DsWindow
-            title="Bottom Screen · Battle Setup"
-            headerTone="slate"
-            rightSlot={
-              <span className="font-pixel text-sm font-bold text-sky-300 leading-none">
-                {isCustomMode ? 'Custom Team' : 'Random Battle'}
-              </span>
-            }
-            className="lg:col-span-7 flex flex-col animate-ds-card-in"
-            bodyClassName="flex-1 flex flex-col justify-between gap-4 p-4 sm:p-5"
+            title="BATTLE SETUP"
+            className="lg:col-span-7 flex flex-col"
+            bodyClassName="flex-1 flex flex-col justify-between gap-6 p-6"
           >
-            {/* Step 1: Opponent Cards */}
-            <div className="space-y-2">
+            {/* 4 Challenger Cards (thin 3px top accent border, no radial glow) */}
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="font-pixel text-base font-bold text-white">Select Challenger</span>
-                <span className="text-xs text-slate-300">4 AI Tiers</span>
+                <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                  Select Challenger
+                </span>
+                <span className="text-xs text-[#8A94A8]">Keys / Click</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {DIFFICULTIES.map((tier, idx) => {
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {DIFFICULTIES.map((tier) => {
                   const selected = difficulty === tier.id;
                   const rec = careerStats[tier.id];
                   const total = rec.wins + rec.losses;
                   const winPct = total > 0 ? Math.round((rec.wins / total) * 100) : 0;
-                  const undefeated = rec.wins > 0 && rec.losses === 0;
 
                   return (
                     <button
@@ -465,67 +432,40 @@ export function SetupScreen() {
                         pokemonAudio.sfxUiClick();
                         setDifficulty(tier.id);
                       }}
-                      style={{ animationDelay: `${idx * 45}ms` }}
-                      className={`group ds-focus-ring animate-ds-card-in relative flex flex-col justify-between overflow-hidden rounded-lg border-2 text-left transition-transform duration-150 cursor-pointer ${
+                      style={{ borderTopWidth: '3px', borderTopColor: tier.colorHex }}
+                      className={`group ds-focus-ring flex flex-col justify-between rounded-xl border p-4 text-left transition-colors cursor-pointer ${
                         selected
-                          ? `${tier.cardBorderCls} -translate-y-0.5 shadow-[3px_3px_0_#070a10]`
-                          : 'border-[#334058] bg-[#161c28] hover:-translate-y-0.5 hover:border-[#536485] shadow-[2px_2px_0_#070a10]'
+                          ? 'border-[#3B82F6] bg-[#1A2333]'
+                          : 'border-[#263045] bg-[#131A26] hover:bg-[#1A2333]'
                       }`}
                     >
-                      {/* Tier Color Top Bar */}
-                      <div className={`h-1.5 w-full ${tier.topBarCls}`} />
-
-                      {/* Selection Cursor / Undefeated Crown Row */}
-                      <div className="flex items-center justify-between px-2 pt-1.5 min-h-[20px]">
-                        {selected ? (
-                          <span className="inline-flex items-center gap-1 font-pixel text-sm font-bold leading-none text-white">
-                            <PixelCursorIcon className="h-3 w-3 animate-ds-cursor text-[#fde047]" />
-                            <PixelCheckIcon className="h-3.5 w-3.5 text-[#86efac]" />
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-semibold text-slate-400">{tier.tierLabel}</span>
-                        )}
-                        {undefeated && (
-                          <span title="Undefeated record">
-                            <PixelCrownIcon className="h-3.5 w-3.5" />
-                          </span>
+                      <div className="flex items-center justify-between gap-1 min-h-[20px]">
+                        <span className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${tier.badgeCls}`}>
+                          {tier.tierLabel}
+                        </span>
+                        {selected && (
+                          <PixelCursorIcon className="h-3.5 w-3.5 text-[#3B82F6] animate-ds-cursor shrink-0" />
                         )}
                       </div>
 
-                      {/* Trainer Sprite with Tier Radial Glow */}
-                      <div className="relative mx-auto my-1.5 flex h-18 w-full items-end justify-center">
-                        <div
-                          className={`pointer-events-none absolute inset-0 transition-opacity duration-200 ${
-                            selected ? 'opacity-100' : 'opacity-45 group-hover:opacity-85'
-                          }`}
-                          style={{ background: tier.glowStyle }}
-                        />
+                      <div className="relative my-3 flex h-18 items-end justify-center">
+                        <div className="pointer-events-none absolute bottom-0 h-2.5 w-14 rounded-[100%] bg-black/45" />
                         <img
                           src={tier.sprite}
                           alt={tier.trainer}
                           decoding="async"
-                          className="pixelated relative z-10 h-16 w-16 object-contain object-bottom transition-transform duration-150 group-hover:-translate-y-1"
+                          className="pixelated relative z-10 h-16 w-16 object-contain object-bottom transition-transform duration-150 group-hover:-translate-y-0.5"
                         />
                       </div>
 
-                      {/* Card Footer */}
-                      <div className="space-y-1.5 border-t border-white/10 bg-black/25 px-2.5 py-2">
-                        <div className="font-pixel text-sm font-bold leading-tight text-white truncate">
-                          {tier.trainer}
+                      <div className="space-y-1.5 border-t border-[#263045] pt-2">
+                        <div className="text-sm font-semibold text-[#E6EAF2] truncate">{tier.trainer}</div>
+                        <div className="text-xs text-[#8A94A8] tabular-nums">
+                          {rec.wins}W–{rec.losses}L
                         </div>
-                        <div className="flex items-center justify-between gap-1 text-[11px]">
-                          <span
-                            className={`rounded-xs border px-1.5 py-0.5 font-semibold leading-none ${tier.badgeCls}`}
-                          >
-                            {tier.tierLabel}
-                          </span>
-                          <span className="font-semibold text-slate-200">
-                            {rec.wins}W–{rec.losses}L
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-xs bg-[#0b0f17]">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0B0F17]">
                           <div
-                            className={`h-full transition-all duration-200 ${tier.barFillCls}`}
+                            className="h-full bg-[#3B82F6] transition-all duration-200"
                             style={{ width: `${total > 0 ? winPct : 0}%` }}
                           />
                         </div>
@@ -536,18 +476,17 @@ export function SetupScreen() {
               </div>
             </div>
 
-            {/* Step 2: Team Source Segmented Control + Options & Seed */}
-            <div className="space-y-2.5 border-t border-white/10 pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {/* Sliding Segmented Control */}
+            {/* Team Source & Options */}
+            <div className="space-y-4 border-t border-[#263045] pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div
                   role="group"
                   aria-label="Team mode"
-                  className="ds-well relative grid grid-cols-2 rounded-lg p-1 w-full sm:w-64"
+                  className="ds-well relative grid grid-cols-2 p-1 w-full sm:w-64"
                 >
                   <span
                     aria-hidden="true"
-                    className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-md border border-[#60a5fa] bg-[#1e3a8a] shadow-[2px_2px_0_#070a10] transition-transform duration-200 ease-out ${
+                    className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-md bg-[#3B82F6] transition-transform duration-200 ${
                       isCustomMode ? 'translate-x-full' : 'translate-x-0'
                     }`}
                   />
@@ -559,8 +498,8 @@ export function SetupScreen() {
                       setBattleMode('random');
                       setImportError(null);
                     }}
-                    className={`ds-focus-ring relative z-10 rounded-md py-1.5 font-pixel text-sm font-bold leading-none cursor-pointer transition-colors ${
-                      !isCustomMode ? 'text-white' : 'text-slate-300 hover:text-white'
+                    className={`ds-focus-ring relative z-10 rounded-md py-1.5 text-sm font-semibold cursor-pointer transition-colors ${
+                      !isCustomMode ? 'text-white' : 'text-[#8A94A8] hover:text-[#E6EAF2]'
                     }`}
                   >
                     Random Team
@@ -572,8 +511,8 @@ export function SetupScreen() {
                       pokemonAudio.sfxUiClick();
                       setBattleMode('custom');
                     }}
-                    className={`ds-focus-ring relative z-10 rounded-md py-1.5 font-pixel text-sm font-bold leading-none cursor-pointer transition-colors ${
-                      isCustomMode ? 'text-white' : 'text-slate-300 hover:text-white'
+                    className={`ds-focus-ring relative z-10 rounded-md py-1.5 text-sm font-semibold cursor-pointer transition-colors ${
+                      isCustomMode ? 'text-white' : 'text-[#8A94A8] hover:text-[#E6EAF2]'
                     }`}
                   >
                     Import Team
@@ -582,23 +521,25 @@ export function SetupScreen() {
 
                 <DsButton
                   size="sm"
-                  variant="neutral"
+                  variant="secondary"
                   aria-expanded={showOptions}
                   onClick={() => setShowOptions((v) => !v)}
-                  className="gap-1.5 py-1.5 px-3"
+                  className="gap-1.5"
                 >
-                  <span className="font-pixel text-sm leading-none">Options &amp; Seed</span>
+                  <span>Options &amp; Seed</span>
                   <PixelChevronIcon
                     className={`h-3.5 w-3.5 transition-transform duration-150 ${showOptions ? 'rotate-180' : ''}`}
                   />
                 </DsButton>
               </div>
 
-              {/* Custom Team Import Box */}
               {isCustomMode && (
-                <div className="ds-well space-y-2 rounded-lg p-3 animate-ds-card-in">
+                <div className="ds-well space-y-2 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="team-import-textarea" className="text-xs font-bold text-slate-200">
+                    <label
+                      htmlFor="team-import-textarea"
+                      className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]"
+                    >
                       Showdown Gen 5 Export
                     </label>
                     <button
@@ -607,7 +548,7 @@ export function SetupScreen() {
                         setCustomTeamPaste(SAMPLE_GEN5_OU_PASTE);
                         setImportError(null);
                       }}
-                      className="ds-focus-ring rounded px-1.5 py-0.5 text-xs font-bold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer"
+                      className="ds-focus-ring rounded px-1.5 py-0.5 text-xs font-semibold text-[#3B82F6] hover:underline cursor-pointer"
                     >
                       Load Sample OU
                     </button>
@@ -621,12 +562,12 @@ export function SetupScreen() {
                     }}
                     rows={5}
                     placeholder={'Tyranitar @ Leftovers\nAbility: Sand Stream\n- Stealth Rock\n- Crunch...'}
-                    className="thin-scrollbar w-full rounded-md border-2 border-[#2f3c52] bg-[#0b0f17] p-2.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-[#38bdf8] focus:outline-none"
+                    className="thin-scrollbar w-full rounded-lg border border-[#263045] bg-[#0B0F17] p-3 font-mono text-xs text-[#E6EAF2] placeholder-[#8A94A8]/60 focus:border-[#3B82F6] focus:outline-none"
                   />
                   {importError && (
                     <div
                       role="alert"
-                      className="rounded border border-rose-500/70 bg-rose-950/60 px-2.5 py-1.5 text-xs font-semibold text-rose-200"
+                      className="rounded-lg border border-[#EF4444]/50 bg-[#EF4444]/10 px-3 py-2 text-xs font-medium text-[#FCA5A5]"
                     >
                       {importError}
                     </div>
@@ -634,51 +575,46 @@ export function SetupScreen() {
                 </div>
               )}
 
-              {/* Smooth Collapsible Options & Seed Drawer */}
               {showOptions && (
-                <div className="ds-well grid gap-3 sm:grid-cols-2 rounded-lg p-3 animate-ds-card-in">
-                  <label className="space-y-1">
-                    <span className="block text-xs font-bold uppercase tracking-wide text-slate-300">
-                      Battle Seed (optional)
+                <div className="ds-well grid gap-4 sm:grid-cols-2 p-4">
+                  <label className="space-y-1.5">
+                    <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                      Battle Seed
                     </span>
                     <input
                       type="text"
                       value={seedInput}
                       onChange={(e) => setSeedInput(e.target.value)}
                       placeholder="Leave blank for random"
-                      className="w-full rounded-md border-2 border-[#2f3c52] bg-[#0b0f17] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-[#38bdf8] focus:outline-none"
+                      className="w-full rounded-lg border border-[#263045] bg-[#0B0F17] px-3 py-1.5 font-mono text-xs text-[#E6EAF2] placeholder-[#8A94A8]/60 focus:border-[#3B82F6] focus:outline-none"
                     />
                   </label>
 
-                  <div className="space-y-1">
-                    <span className="block text-xs font-bold uppercase tracking-wide text-slate-300">
-                      Battle Preferences
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                      Preferences
                     </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <DsButton
                         size="sm"
-                        variant={teamPreviewEnabled ? 'primary' : 'neutral'}
+                        variant={teamPreviewEnabled ? 'primary' : 'secondary'}
                         aria-pressed={teamPreviewEnabled}
                         onClick={() => setTeamPreviewEnabled(!teamPreviewEnabled)}
                       >
-                        <span className="font-pixel text-sm leading-none">
-                          Preview: {teamPreviewEnabled ? 'On' : 'Off'}
-                        </span>
+                        Preview: {teamPreviewEnabled ? 'On' : 'Off'}
                       </DsButton>
                       <DsButton
                         size="sm"
-                        variant={movingCamera ? 'primary' : 'neutral'}
+                        variant={movingCamera ? 'primary' : 'secondary'}
                         aria-pressed={movingCamera}
                         onClick={() => setMovingCamera(!movingCamera)}
                       >
-                        <span className="font-pixel text-sm leading-none">
-                          Cam: {movingCamera ? 'Gen 5' : 'Static'}
-                        </span>
+                        Cam: {movingCamera ? 'Gen 5' : 'Static'}
                       </DsButton>
                       <div
                         role="group"
                         aria-label="Battle playback speed"
-                        className="inline-flex rounded-md border-2 border-[#334058] bg-[#0b0f17] p-0.5"
+                        className="inline-flex rounded-lg border border-[#263045] bg-[#0B0F17] p-0.5"
                       >
                         {(['normal', 'fast', 'instant'] as PlaybackSpeed[]).map((sp) => (
                           <button
@@ -686,10 +622,8 @@ export function SetupScreen() {
                             type="button"
                             aria-pressed={speed === sp}
                             onClick={() => setSpeed(sp)}
-                            className={`ds-focus-ring rounded px-2 py-1 text-xs font-bold capitalize cursor-pointer ${
-                              speed === sp
-                                ? 'bg-[#2563eb] text-white'
-                                : 'text-slate-300 hover:text-white'
+                            className={`ds-focus-ring rounded-md px-2.5 py-1 text-xs font-semibold capitalize cursor-pointer ${
+                              speed === sp ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8] hover:text-[#E6EAF2]'
                             }`}
                           >
                             {sp}
@@ -702,59 +636,104 @@ export function SetupScreen() {
               )}
             </div>
 
-            {/* Step 3: Dominant Primary CTA + Featured Gold Daily Challenge */}
-            <div className="grid gap-3 sm:grid-cols-12 pt-1">
+            {/* Single Dominant Primary CTA + Quieter Gold Daily CTA */}
+            <div className="grid gap-4 sm:grid-cols-12">
               <DsButton
                 size="lg"
                 variant="primary"
+                retroPress
                 disabled={Boolean(launchingKind)}
                 onClick={() => void handleStartMain()}
-                className="sm:col-span-7 w-full gap-2.5 py-3.5"
+                className="sm:col-span-7 w-full gap-2.5"
               >
                 {isCustomMode ? (
-                  <PixelSparklesIcon className="h-5 w-5 shrink-0" />
+                  <PixelSparklesIcon className="h-4 w-4 shrink-0" />
                 ) : (
-                  <PixelShuffleIcon className="h-5 w-5 shrink-0" />
+                  <PixelShuffleIcon className="h-4 w-4 shrink-0" />
                 )}
-                <span className="font-pixel text-lg sm:text-xl font-bold tracking-wide leading-none">
+                <span>
                   {launchingKind === 'main'
-                    ? 'STARTING...'
+                    ? 'Starting...'
                     : isCustomMode
-                      ? 'BATTLE WITH TEAM'
-                      : 'RANDOM BATTLE'}
+                      ? 'Battle with Team'
+                      : 'Random Battle'}
                 </span>
               </DsButton>
 
               <DsButton
                 size="lg"
-                variant="gold"
+                variant="daily"
+                retroPress
                 disabled={Boolean(launchingKind)}
                 onClick={() => void handleStartDaily()}
-                className="sm:col-span-5 w-full flex-col gap-1 py-2.5"
+                className="sm:col-span-5 w-full gap-2"
               >
-                <div className="flex items-center gap-2">
-                  <PixelCalendarIcon className="h-4 w-4 shrink-0 text-[#fef08a]" />
-                  <span className="font-pixel text-base sm:text-lg font-bold tracking-wide leading-none">
-                    {launchingKind === 'daily' ? 'LOADING...' : `DAILY #${todayChallengeNum}`}
+                <PixelCalendarIcon className="h-4 w-4 shrink-0" />
+                <span>
+                  {launchingKind === 'daily' ? 'Loading...' : `Daily #${todayChallengeNum}`}
+                </span>
+                {todayRecord ? (
+                  <span className="rounded bg-[#F5B53F]/15 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                    {todayRecord.score > 0 ? `${todayRecord.score}` : 'Done'}
                   </span>
-                </div>
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#fef3c7]">
-                  {todayRecord ? (
-                    <span className="rounded-xs bg-black/30 px-2 py-0.5">
-                      {todayRecord.score > 0 ? `Score ${todayRecord.score}` : 'Played Today'}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-xs bg-black/30 px-2 py-0.5">
-                      <PixelFlameIcon className="h-3.5 w-3.5" />
-                      <span>Streak {dailyProgress.dailyStreak}</span>
-                    </span>
-                  )}
-                </div>
+                ) : dailyProgress.dailyStreak > 0 ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-[#F5B53F]/15 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                    <PixelFlameIcon className="h-3.5 w-3.5" />
+                    {dailyProgress.dailyStreak}
+                  </span>
+                ) : null}
               </DsButton>
             </div>
           </DsWindow>
         </div>
       </main>
+
+      {/* Muted Indie Footer */}
+      <footer className="border-t border-[#263045] bg-[#131A26]/60">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-6 py-4 text-xs text-[#8A94A8]">
+          <p>
+            Unova Showdown · Indie Dev Collective · Fan project, not affiliated with Nintendo, Game Freak, or The
+            Pokémon Company.
+          </p>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              className="ds-focus-ring rounded hover:text-[#E6EAF2] cursor-pointer"
+            >
+              About &amp; Credits
+            </button>
+            <a
+              href="https://github.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ds-focus-ring rounded hover:text-[#E6EAF2]"
+            >
+              GitHub
+            </a>
+          </div>
+        </div>
+      </footer>
+
+      {/* Battle-Start Loading Overlay */}
+      {launchingKind && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-[#0B0F17]/95 p-6"
+        >
+          <PixelPokeballIcon className="h-10 w-10" />
+          <div className="font-pixel text-xl font-bold text-[#E6EAF2]">UNOVA SHOWDOWN</div>
+          <p className="text-sm text-[#8A94A8]">
+            {launchingKind === 'daily' ? `Preparing Daily #${todayChallengeNum}...` : 'Generating balanced Gen 5 matchup...'}
+          </p>
+          <div className="h-1.5 w-48 overflow-hidden rounded-full bg-[#1A2333]">
+            <div className="skeleton-shimmer h-full w-full bg-[#3B82F6]" />
+          </div>
+        </div>
+      )}
+
+      <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   );
 }

@@ -131,22 +131,22 @@ const HudPlate = memo(function HudPlate({
   const statusBadge = mon.status ? STATUS_BADGES[mon.status] : null;
 
   return (
-    <div className="gen5-hud w-48 sm:w-60 xl:w-64 px-2.5 py-1.5 text-slate-100 select-none">
+    <div className="gen5-hud w-48 sm:w-60 xl:w-64 px-3 py-2 text-[#E6EAF2] select-none">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="font-bold text-xs sm:text-sm text-white truncate">{mon.name}</span>
+          <span className="font-semibold text-xs sm:text-sm text-[#E6EAF2] truncate">{mon.name}</span>
           {mon.gender !== 'N' && (
-            <span className={`text-xs font-extrabold ${mon.gender === 'M' ? 'text-sky-400' : 'text-pink-400'}`}>
+            <span className={`text-xs font-bold ${mon.gender === 'M' ? 'text-sky-400' : 'text-pink-400'}`}>
               {mon.gender === 'M' ? '♂' : '♀'}
             </span>
           )}
           {statusBadge && (
-            <span className={`rounded-sm border px-1 py-0 text-[9px] font-bold ${statusBadge.cls}`}>
+            <span className={`rounded border px-1 py-0 text-[10px] font-bold ${statusBadge.cls}`}>
               {statusBadge.label}
             </span>
           )}
         </div>
-        <span className="text-[11px] font-bold text-amber-300 shrink-0 tabular-nums">Lv{mon.level}</span>
+        <span className="text-xs font-semibold text-[#8A94A8] shrink-0 tabular-nums">Lv.{mon.level}</span>
       </div>
 
       {/* Types + Party Pokéballs */}
@@ -267,7 +267,7 @@ const CalloutStack = memo(function CalloutStack({ items }: { items: FloatingCall
         <div
           key={item.id}
           style={{ top: `${-idx * 24}px` }}
-          className={`animate-callout-float absolute left-0 whitespace-nowrap rounded-sm border px-2 py-0.5 font-pixel text-[11px] font-bold shadow-lg ${CALLOUT_STYLES[item.tone]}`}
+          className={`animate-callout-float absolute left-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-bold shadow-md ${CALLOUT_STYLES[item.tone]}`}
         >
           {item.text}
         </div>
@@ -426,7 +426,7 @@ export function BattleStage() {
   const p2Callouts = useMemo(() => callouts.filter((c) => c.side === 'p2'), [callouts]);
 
   return (
-    <div className="ds-window overflow-hidden rounded-lg flex-1 min-h-0 flex flex-col">
+    <div className="ds-window overflow-hidden flex-1 min-h-0 flex flex-col">
       {/* Fluid Gen 5 Battle Viewport */}
       <div
         className={`relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden bg-gradient-to-b ${theme.sky} ${

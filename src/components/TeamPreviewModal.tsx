@@ -2,6 +2,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { TYPE_COLORS } from '../engine/Gen5Data';
 import { useBattleStore } from '../store/useBattleStore';
 import { PokemonSprite } from './PokemonSprite';
+import { DsWindow } from './ui/DsWindow';
+import { PixelPokeballIcon } from './ui/PixelIcons';
 
 export function TeamPreviewModal() {
   const { playerTeam, opponentIntel, submitTeamPreviewLead } = useBattleStore(
@@ -13,30 +15,48 @@ export function TeamPreviewModal() {
   );
 
   return (
-    <div className="min-h-screen bg-[#12161e] px-4 py-6 text-[#e6ecf5] flex items-center justify-center">
-      <div className="w-full max-w-3xl space-y-3">
-        <div className="flex items-baseline justify-between px-1">
-          <h2 className="font-pixel text-sm font-bold text-white tracking-wide">Choose Your Lead</h2>
-          <span className="text-xs text-slate-400">Click a Pokémon to start</span>
+    <div className="ds-backdrop min-h-dvh flex flex-col text-[#E6EAF2]">
+      <header className="border-b border-[#263045] bg-[#131A26]/95">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-6">
+          <div className="flex items-center gap-3">
+            <PixelPokeballIcon className="h-6 w-6 shrink-0" />
+            <span className="font-pixel text-base sm:text-xl font-bold text-[#E6EAF2]">
+              UNOVA SHOWDOWN
+            </span>
+          </div>
+          <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+            Team Preview
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-center gap-6 px-6 py-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="text-xl sm:text-[28px] font-bold text-[#E6EAF2] leading-tight">
+            Choose Your Lead
+          </h1>
+          <p className="text-sm text-[#8A94A8]">Select a Pokémon from your party to start the battle.</p>
         </div>
 
-        {/* Opponent's 6 Pokémon */}
-        <div className="sd-panel rounded-md p-3 space-y-2">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-rose-300">Opponent</div>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+        {/* Opponent Team */}
+        <DsWindow title="OPPONENT TEAM" bodyClassName="p-6">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
             {opponentIntel.map((opp) => (
               <div
                 key={opp.slot}
-                className="sd-panel-inset flex flex-col items-center rounded p-2 text-center"
+                className="ds-well flex flex-col items-center p-4 text-center"
               >
-                <PokemonSprite species={opp.species} num={opp.num} shiny={opp.shiny} sizeClass="h-14 w-14" />
-                <div className="mt-1 w-full truncate text-[11px] font-bold text-white">{opp.species}</div>
-                <div className="text-[10px] text-slate-400">Lv.{opp.level}</div>
-                <div className="mt-1 flex flex-wrap justify-center gap-0.5">
+                <div className="relative flex items-end justify-center pb-1">
+                  <div className="pointer-events-none absolute bottom-0 h-2.5 w-14 rounded-[100%] bg-black/45" />
+                  <PokemonSprite species={opp.species} num={opp.num} shiny={opp.shiny} sizeClass="h-16 w-16" />
+                </div>
+                <div className="mt-2 w-full truncate text-sm font-semibold text-[#E6EAF2]">{opp.species}</div>
+                <div className="text-xs text-[#8A94A8] tabular-nums">Lv.{opp.level}</div>
+                <div className="mt-2 flex flex-wrap justify-center gap-1">
                   {opp.types.map((t) => {
                     const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
                     return (
-                      <span key={t} className={`rounded px-1 py-0 text-[8px] font-bold ${tc.bg} ${tc.text}`}>
+                      <span key={t} className={`rounded px-1.5 py-0.5 text-xs font-semibold ${tc.bg} ${tc.text}`}>
                         {t}
                       </span>
                     );
@@ -45,47 +65,51 @@ export function TeamPreviewModal() {
               </div>
             ))}
           </div>
-        </div>
+        </DsWindow>
 
-        {/* Player's 6 Pokémon (Click to Lead) */}
-        <div className="sd-panel rounded-md p-3 space-y-2">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-sky-300">Your Team</div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Player Team (Primary Selection Action) */}
+        <DsWindow title="YOUR TEAM" topAccentColor="#3B82F6" bodyClassName="p-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {playerTeam.map((mon) => (
               <button
                 key={mon.slot}
                 type="button"
                 onClick={() => void submitTeamPreviewLead(mon.slot)}
-                className="sd-panel-inset flex items-center gap-2.5 rounded p-2 text-left transition-colors hover:border-sky-400 hover:bg-[#1e293b] cursor-pointer"
+                className="ds-well ds-focus-ring flex items-center gap-4 p-4 text-left transition-colors hover:border-[#3B82F6] hover:bg-[#212C40] cursor-pointer"
               >
-                <PokemonSprite species={mon.species} num={mon.num} shiny={mon.shiny} sizeClass="h-14 w-14" />
-                <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="relative flex shrink-0 items-end justify-center pb-1">
+                  <div className="pointer-events-none absolute bottom-0 h-2.5 w-14 rounded-[100%] bg-black/45" />
+                  <PokemonSprite species={mon.species} num={mon.num} shiny={mon.shiny} sizeClass="h-16 w-16" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-bold text-white">{mon.species}</span>
-                    <span className="font-pixel text-[10px] text-amber-300">Lv{mon.level}</span>
+                    <span className="truncate text-base font-bold text-[#E6EAF2]">{mon.species}</span>
+                    <span className="text-xs font-semibold text-[#8A94A8] tabular-nums shrink-0">
+                      Lv.{mon.level}
+                    </span>
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {mon.types.map((t) => {
                       const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
                       return (
-                        <span key={t} className={`rounded px-1 py-0 text-[8px] font-bold ${tc.bg} ${tc.text}`}>
+                        <span key={t} className={`rounded px-1.5 py-0.5 text-xs font-semibold ${tc.bg} ${tc.text}`}>
                           {t}
                         </span>
                       );
                     })}
                   </div>
-                  <div className="truncate text-[10px] text-slate-400">
-                    {mon.ability} • <span className="text-amber-200">{mon.item}</span>
+                  <div className="truncate text-xs text-[#8A94A8]">
+                    {mon.ability} · <span className="text-[#E6EAF2]">{mon.item}</span>
                   </div>
-                  <div className="truncate text-[10px] text-slate-300">
+                  <div className="truncate text-xs text-[#8A94A8]">
                     {mon.moves.map((m) => m.name).join(' · ')}
                   </div>
                 </div>
               </button>
             ))}
           </div>
-        </div>
-      </div>
+        </DsWindow>
+      </main>
     </div>
   );
 }

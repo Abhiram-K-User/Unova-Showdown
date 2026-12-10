@@ -1,54 +1,46 @@
 @import "tailwindcss";
 
 :root {
-  --ds-bg: #10141c;
-  --ds-window: #1b2230;
-  --ds-window-hi: #252f42;
-  --ds-well: #0f141d;
-  --ds-paper: #eef2f7;
-  --ds-border: #3a4760;
-  --ds-border-strong: #536485;
-  --ds-bevel-light: rgba(255, 255, 255, 0.16);
-  --ds-bevel-dark: rgba(0, 0, 0, 0.48);
-  --ds-shadow: 4px 4px 0 #070a10;
-  --ds-shadow-sm: 2px 2px 0 #070a10;
+  --bg-base: #0B0F17;
+  --bg-surface: #131A26;
+  --bg-raised: #1A2333;
+  --border-subtle: #263045;
+  --text-primary: #E6EAF2;
+  --text-muted: #8A94A8;
 
-  --ds-blue: #2f7df6;
-  --ds-blue-dark: #1c4eb8;
-  --ds-gold: #eab308;
-  --ds-gold-dark: #a16207;
+  --accent-primary: #3B82F6;
+  --accent-daily: #F5B53F;
 
-  --ds-easy: #22c55e;
-  --ds-normal: #38bdf8;
-  --ds-hard: #a855f7;
-  --ds-master: #ef4444;
+  --tier-easy: #22C55E;
+  --tier-normal: #3B82F6;
+  --tier-hard: #A855F7;
+  --tier-master: #EF4444;
 
-  --font-arcade: 'Press Start 2P', 'Pixelify Sans', monospace;
-  --font-pixel: 'Pixelify Sans', 'Courier New', monospace;
-  --font-sans: 'Chakra Petch', system-ui, -apple-system, sans-serif;
+  --panel-radius: 12px;
+  --panel-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+
+  --font-pixel: 'Silkscreen', monospace;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 @theme {
-  --font-sans: 'Chakra Petch', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
-    background-color: var(--ds-bg);
-    color: #eef2f7;
+    background-color: var(--bg-base);
+    color: var(--text-primary);
     overflow-x: hidden;
   }
 }
 
-.font-arcade {
-  font-family: var(--font-arcade);
-}
-
+/* Reserved strictly for: wordmark, battle dialogue box, and victory/defeat banner */
 .font-pixel {
   font-family: var(--font-pixel);
-  letter-spacing: 0.01em;
+  letter-spacing: -0.02em;
 }
 
 .pixelated {
@@ -56,229 +48,164 @@
   image-rendering: crisp-edges;
 }
 
-/* Muted retro DS tiled/striped menu backdrop */
+/* Muted diagonal DS menu pattern at ~3% opacity */
 .ds-backdrop {
-  background-color: var(--ds-bg);
-  background-image:
-    repeating-linear-gradient(
-      -45deg,
-      rgba(255, 255, 255, 0.022) 0px,
-      rgba(255, 255, 255, 0.022) 2px,
-      transparent 2px,
-      transparent 16px
-    ),
-    radial-gradient(rgba(148, 163, 184, 0.065) 1px, transparent 1px);
-  background-size: 22.6px 22.6px, 16px 16px;
-  animation: ds-bg-drift 32s linear infinite;
+  background-color: var(--bg-base);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.03) 0px,
+    rgba(255, 255, 255, 0.03) 1px,
+    transparent 1px,
+    transparent 14px
+  );
 }
 
-@keyframes ds-bg-drift {
-  0% { background-position: 0 0, 0 0; }
-  100% { background-position: 32px 32px, 16px 16px; }
+/* Unified flat panel: 1px border, 12px radius, subtle shadow */
+.ds-window,
+.sd-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
 }
 
-/* Beveled Nintendo DS menu window with hard offset shadow */
-.ds-window {
-  background: linear-gradient(180deg, var(--ds-window-hi) 0%, var(--ds-window) 18%, #151b26 100%);
-  border: 2px solid var(--ds-border-strong);
-  box-shadow:
-    inset 0 2px 0 var(--ds-bevel-light),
-    inset 0 -2px 0 var(--ds-bevel-dark),
-    var(--ds-shadow);
-}
-
-/* Recessed inner panel well */
+/* Raised sub-panel */
 .ds-well {
-  background-color: var(--ds-well);
-  border: 2px solid #283347;
-  box-shadow:
-    inset 0 2px 0 rgba(0, 0, 0, 0.5),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  background-color: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
 }
 
-/* DS hardware hinge divider (shown when screens stack) */
-.ds-hinge {
-  position: relative;
-  height: 18px;
-  border-radius: 9999px;
-  background: linear-gradient(180deg, #2d374b 0%, #171d29 52%, #232c3d 100%);
-  border: 2px solid #41506b;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 3px 0 #070a10;
-}
-
-.ds-hinge::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 64px;
-  height: 6px;
-  transform: translate(-50%, -50%);
-  border-radius: 9999px;
-  background: #0c1018;
-  border: 1px solid #354158;
-}
-
-/* Chunky tactile DS buttons */
+/* Clean interactive controls */
 .ds-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-width: 2px;
+  border-width: 1px;
   border-style: solid;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.28),
-    3px 3px 0 #070a10;
-  transition: transform 110ms ease-out, box-shadow 110ms ease-out, filter 130ms ease-out, border-color 130ms ease-out;
-}
-
-.ds-btn:hover:not(:disabled) {
-  filter: brightness(1.07);
-}
-
-.ds-btn:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow:
-    inset 0 2px 0 rgba(0, 0, 0, 0.22),
-    1px 1px 0 #070a10;
+  border-radius: 8px;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease, box-shadow 100ms ease;
 }
 
 .ds-btn:focus-visible,
 .ds-focus-ring:focus-visible {
-  outline: 2px solid #f8fafc;
+  outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
 
+/* Subtle 2px DS press signature reserved strictly for the two main lobby CTAs */
+.ds-cta-press {
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.75);
+}
+
+.ds-cta-press:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0.75);
+}
+
 .ds-btn-primary {
-  border-color: #93c5fd;
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 52%, #1d4ed8 100%);
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  border-color: #60A5FA;
+  color: #FFFFFF;
 }
 
-.ds-btn-gold {
-  border-color: #fde047;
-  background: linear-gradient(180deg, #ca8a04 0%, #a16207 52%, #854d0e 100%);
-  color: #fef9c3;
+.ds-btn-primary:hover:not(:disabled) {
+  background-color: #2563EB;
 }
 
-.ds-btn-neutral {
-  border-color: #465570;
-  background: linear-gradient(180deg, #273246 0%, #1d2535 55%, #161c28 100%);
-  color: #e2e8f0;
+.ds-btn-daily {
+  background-color: var(--bg-raised);
+  border-color: rgba(245, 181, 63, 0.55);
+  color: var(--accent-daily);
+}
+
+.ds-btn-daily:hover:not(:disabled) {
+  background-color: #212A3B;
+  border-color: var(--accent-daily);
+}
+
+.ds-btn-secondary {
+  background-color: var(--bg-raised);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.ds-btn-secondary:hover:not(:disabled) {
+  background-color: #222D42;
+  border-color: #364563;
+}
+
+.ds-btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.ds-btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
 }
 
 .ds-btn-danger {
-  border-color: #fca5a5;
-  background: linear-gradient(180deg, #dc2626 0%, #b91c1c 55%, #991b1b 100%);
-  color: #fef2f2;
+  background-color: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #FCA5A5;
 }
 
-/* Subtle glossy hover sweep on dominant primary CTA */
-.ds-btn-shine {
-  overflow: hidden;
+.ds-btn-danger:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.22);
+  border-color: #EF4444;
 }
 
-.ds-btn-shine::after {
-  content: '';
-  position: absolute;
-  top: -10%;
-  left: -45%;
-  width: 32%;
-  height: 120%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
-  transform: skewX(-22deg);
-  transition: left 360ms ease-out;
-  pointer-events: none;
-}
-
-.ds-btn-shine:hover:not(:disabled)::after {
-  left: 125%;
-}
-
-@keyframes ds-cursor-blink {
-  0%, 49% { opacity: 1; transform: translateX(0); }
-  50%, 100% { opacity: 0.25; transform: translateX(2px); }
-}
-
-.animate-ds-cursor {
-  animation: ds-cursor-blink 0.85s steps(2, end) infinite;
-}
-
-@keyframes ds-sprite-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-
-.animate-ds-bob {
-  animation: ds-sprite-bob 1.2s steps(2, end) infinite;
-}
-
-@keyframes ds-card-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.animate-ds-card-in {
-  animation: ds-card-in 220ms ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ds-backdrop,
-  .animate-ds-cursor,
-  .animate-ds-bob,
-  .animate-ds-card-in {
-    animation: none !important;
-  }
-
-  .ds-btn,
-  .ds-btn-shine::after {
-    transition: none !important;
-  }
-}
-
-/* Authentic Showdown / Gen 5 DS surface panels */
-.sd-panel {
-  background: #1b212b;
-  border: 1px solid #313b4b;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
-.sd-panel-inset {
-  background: #13171f;
-  border: 1px solid #28303e;
-}
-
-/* Gen 5 Black 2 / White 2 style angled HUD plate */
+/* Unified battle HUD plate */
 .gen5-hud {
-  background: linear-gradient(180deg, rgba(28, 34, 45, 0.95) 0%, rgba(15, 19, 27, 0.96) 100%);
-  border: 2px solid #cbd5e1;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
-    0 3px 10px rgba(0, 0, 0, 0.65);
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-}
-
-/* Gen 5 DS bottom dialogue frame */
-.gen5-textbox {
-  background: linear-gradient(180deg, #1a2130 0%, #101520 100%);
-  border-top: 2px solid #94a3b8;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12);
+  background-color: rgba(19, 26, 38, 0.94);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
 }
 
 /* Subtle DS LCD scanline overlay on battle stage */
 .ds-scanlines {
   background-image: repeating-linear-gradient(
     0deg,
-    rgba(0, 0, 0, 0.08) 0px,
-    rgba(0, 0, 0, 0.08) 1px,
+    rgba(0, 0, 0, 0.06) 0px,
+    rgba(0, 0, 0, 0.06) 1px,
     transparent 1px,
     transparent 3px
   );
+}
+
+@keyframes ds-cursor-blink {
+  0%, 49% { opacity: 1; transform: translateX(0); }
+  50%, 100% { opacity: 0.3; transform: translateX(2px); }
+}
+
+.animate-ds-cursor {
+  animation: ds-cursor-blink 0.9s steps(2, end) infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+.skeleton-shimmer {
+  background-color: var(--bg-raised);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ds-cursor,
+  .skeleton-shimmer {
+    animation: none !important;
+  }
+
+  .ds-btn,
+  .ds-cta-press {
+    transition: none !important;
+  }
 }
 
 /* Floating combat callout popups */

@@ -32,17 +32,21 @@ export function PartyPanel({ variant = 'horizontal' }: { variant?: 'vertical' | 
   return (
     <section
       aria-label="Your Party"
-      className={`ds-window rounded-lg overflow-hidden ${isVertical ? 'flex h-full min-h-0 flex-col' : 'p-2 space-y-1.5'}`}
+      className={`ds-window overflow-hidden ${isVertical ? 'flex h-full min-h-0 flex-col' : 'p-2 space-y-2'}`}
     >
       {isVertical ? (
-        <header className="flex items-center justify-between gap-2 border-b-2 border-[#3a4760] bg-[#20293a] px-3 py-1.5 shrink-0">
-          <span className={`font-pixel text-sm font-bold leading-none ${choiceState.mustSwitch ? 'text-amber-300' : 'text-white'}`}>
+        <header className="flex items-center justify-between gap-2 border-b border-[#263045] px-4 py-2.5 shrink-0">
+          <span
+            className={`text-xs font-semibold uppercase tracking-[0.08em] ${
+              choiceState.mustSwitch ? 'text-[#F5B53F]' : 'text-[#8A94A8]'
+            }`}
+          >
             {choiceState.mustSwitch ? 'Switch In (1–6)' : 'Party'}
           </span>
-          <span className="text-[11px] font-bold text-slate-300 tabular-nums">{aliveCount}/6</span>
+          <span className="text-xs font-semibold text-[#E6EAF2] tabular-nums">{aliveCount}/6</span>
         </header>
       ) : choiceState.mustSwitch ? (
-        <div className="text-xs font-bold uppercase tracking-wide text-amber-300">
+        <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#F5B53F]">
           Choose Replacement Pokémon (1–6)
         </div>
       ) : null}
@@ -50,8 +54,8 @@ export function PartyPanel({ variant = 'horizontal' }: { variant?: 'vertical' | 
       <div
         className={
           isVertical
-            ? 'thin-scrollbar flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-1.5'
-            : 'grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6'
+            ? 'thin-scrollbar flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-2'
+            : 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6'
         }
       >
         {playerTeam.map((mon) => {
@@ -68,17 +72,17 @@ export function PartyPanel({ variant = 'horizontal' }: { variant?: 'vertical' | 
               } / Def ${mon.stats.def} / SpA ${mon.stats.spa} / SpD ${mon.stats.spd} / Spe ${
                 mon.stats.spe
               }\nMoves: ${mon.moves.map((m) => m.name).join(', ')}`}
-              className={`ds-focus-ring relative flex items-center gap-2 rounded-md border-2 px-2 py-1.5 text-left transition-colors ${
+              className={`ds-focus-ring relative flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors ${
                 mon.active
-                  ? 'border-[#38bdf8] bg-[#1a2b42]'
+                  ? 'border-[#3B82F6] bg-[#1A2333]'
                   : mon.fainted
-                    ? 'border-[#252c38] bg-[#12161f] opacity-40 cursor-not-allowed'
+                    ? 'border-[#263045] bg-[#131A26] opacity-40 cursor-not-allowed'
                     : canSwitchHere
-                      ? 'border-[#3a4760] bg-[#161d29] hover:border-[#4ade80] hover:bg-[#1a2b28] cursor-pointer'
-                      : 'border-[#283142] bg-[#141923] opacity-65 cursor-not-allowed'
+                      ? 'border-[#263045] bg-[#1A2333] hover:border-[#3B82F6] cursor-pointer'
+                      : 'border-[#263045] bg-[#131A26] opacity-65 cursor-not-allowed'
               }`}
             >
-              <span className="hidden sm:inline-block absolute right-1.5 top-0.5 text-[9px] font-bold text-slate-400">
+              <span className="hidden sm:inline-block absolute right-2 top-1 text-[10px] font-medium text-[#8A94A8]">
                 {choiceState.mustSwitch ? mon.slot : `⇧${mon.slot}`}
               </span>
               <img
@@ -88,22 +92,22 @@ export function PartyPanel({ variant = 'horizontal' }: { variant?: 'vertical' | 
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1 pr-4">
-                  <span className="truncate text-xs font-bold text-slate-100">{mon.species}</span>
+                  <span className="truncate text-xs font-semibold text-[#E6EAF2]">{mon.species}</span>
                   {mon.status && (
-                    <span className="rounded-sm bg-amber-500/20 px-1 text-[9px] font-bold uppercase text-amber-300">
+                    <span className="rounded bg-amber-500/20 px-1 text-[10px] font-semibold uppercase text-amber-300">
                       {mon.status}
                     </span>
                   )}
                 </div>
-                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-[#090d14]">
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0B0F17]">
                   <div
                     className={`h-full ${
-                      hpPct > 50 ? 'bg-[#22c55e]' : hpPct > 20 ? 'bg-[#eab308]' : 'bg-[#ef4444]'
+                      hpPct > 50 ? 'bg-[#22C55E]' : hpPct > 20 ? 'bg-[#EAB308]' : 'bg-[#EF4444]'
                     }`}
                     style={{ width: `${hpPct}%` }}
                   />
                 </div>
-                <div className="mt-0.5 truncate text-[10px] text-slate-300">
+                <div className="mt-1 truncate text-xs text-[#8A94A8] tabular-nums">
                   {mon.fainted ? 'Fainted' : `${Math.round(hpPct)}% · ${mon.item || 'No item'}`}
                 </div>
               </div>
@@ -213,28 +217,28 @@ export function CommandDeck() {
 
   return (
     <div className="shrink-0 space-y-2">
-      {/* Compact Command Panel (Merged Dialogue + 2×2 Moves) */}
-      <div className="ds-window rounded-lg overflow-hidden">
-        {/* Merged Gen 5 Dialogue Bar */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-[#2c374c] bg-[#0f141d] px-3 py-1.5 text-slate-100">
+      {/* Compact Command Panel (Merged Pixel Dialogue + 2×2 Moves) */}
+      <div className="ds-window overflow-hidden">
+        {/* Battle Dialogue Box (Allowed Silkscreen Pixel Font Location) */}
+        <div className="flex items-center justify-between gap-2 border-b border-[#263045] bg-[#1A2333] px-4 py-2 text-[#E6EAF2]">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="truncate font-pixel text-sm sm:text-base leading-tight">
+            <span className="truncate font-pixel text-sm leading-tight">
               {stageEffect.caption}
             </span>
             {canInteract && (
-              <span aria-hidden="true" className="animate-ds-cursor text-amber-300 text-xs shrink-0">
+              <span aria-hidden="true" className="animate-ds-cursor text-[#3B82F6] text-xs shrink-0">
                 ▼
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {choiceState.trapped && (
-              <span className="rounded bg-rose-950/90 border border-rose-500/60 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+              <span className="rounded border border-[#EF4444]/50 bg-[#EF4444]/10 px-2 py-0.5 text-xs font-semibold text-[#FCA5A5]">
                 Trapped
               </span>
             )}
             {aiThinking && (
-              <span className="rounded-sm border border-sky-400/50 bg-sky-950/80 px-2 py-0.5 text-[11px] font-semibold text-sky-200">
+              <span className="rounded border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-2 py-0.5 text-xs font-semibold text-[#60A5FA]">
                 AI thinking...
               </span>
             )}
@@ -243,7 +247,7 @@ export function CommandDeck() {
 
         {/* 2×2 Attack Move Grid */}
         {!choiceState.mustSwitch ? (
-          <div className="grid grid-cols-2 gap-1.5 p-2">
+          <div className="grid grid-cols-2 gap-2 p-2">
             {choiceState.moves.map((m, idx) => {
               const tc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
               const disabled = !canInteract || m.disabled || m.pp <= 0;
@@ -263,42 +267,39 @@ export function CommandDeck() {
                   title={`${m.name} (${m.type} • ${m.category} • BP ${displayBP || '—'} • Acc ${
                     m.accuracy === true ? '—' : `${m.accuracy}%`
                   })${dmgTooltip}${m.shortDesc ? `\n${m.shortDesc}` : ''}`}
-                  style={{
-                    borderColor: disabled ? '#2c3442' : tc.hex,
-                    background: disabled
-                      ? '#151922'
-                      : `linear-gradient(180deg, ${tc.hex}42 0%, ${tc.hex}1c 100%)`,
-                  }}
-                  className={`ds-btn ds-focus-ring flex flex-col justify-between rounded-md px-2.5 py-2 text-left ${
-                    disabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                  style={{ borderTopWidth: '3px', borderTopColor: disabled ? '#263045' : tc.hex }}
+                  className={`ds-focus-ring flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
+                    disabled
+                      ? 'border-[#263045] bg-[#131A26] opacity-45 cursor-not-allowed'
+                      : 'border-[#263045] bg-[#1A2333] hover:border-[#3B82F6] hover:bg-[#212C40] cursor-pointer'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="hidden sm:inline-block rounded-sm bg-black/45 px-1.5 py-0 text-[10px] font-bold text-slate-300">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="hidden sm:inline-block rounded bg-[#0B0F17] px-1.5 py-0.5 text-xs font-semibold text-[#8A94A8]">
                         {idx + 1}
                       </span>
-                      <span className="font-bold text-xs sm:text-sm text-white leading-tight truncate">
+                      <span className="font-semibold text-sm text-[#E6EAF2] leading-tight truncate">
                         {m.name}
                       </span>
                     </div>
                     {effBadge && (
-                      <span className={`shrink-0 rounded-sm border px-1 py-0 text-[10px] font-bold ${effBadge.cls}`}>
+                      <span className={`shrink-0 rounded border px-1.5 py-0 text-xs font-semibold ${effBadge.cls}`}>
                         {effBadge.label}
                       </span>
                     )}
                   </div>
 
                   <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className={`rounded-sm px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none ${tc.bg} ${tc.text}`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`rounded px-1.5 py-0.5 text-xs font-semibold leading-none ${tc.bg} ${tc.text}`}>
                         {m.type}
                       </span>
-                      <span className="text-[11px] text-slate-300 font-medium truncate">
+                      <span className="text-xs text-[#8A94A8] truncate">
                         {dmgLabel ?? (m.category === 'Status' ? 'Status' : `BP ${displayBP || '—'}`)}
                       </span>
                     </div>
-                    <span className="text-xs font-bold text-slate-100 shrink-0 tabular-nums">
+                    <span className="text-xs font-semibold text-[#E6EAF2] shrink-0 tabular-nums">
                       {m.pp}/{m.maxpp}
                     </span>
                   </div>
@@ -307,7 +308,7 @@ export function CommandDeck() {
             })}
           </div>
         ) : (
-          <div className="px-3 py-2 text-xs font-bold text-amber-300">
+          <div className="px-4 py-3 text-sm font-semibold text-[#F5B53F]">
             Choose a replacement Pokémon from the party panel (Keys 1–6).
           </div>
         )}

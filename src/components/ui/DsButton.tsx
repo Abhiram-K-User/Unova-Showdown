@@ -1,29 +1,32 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-export type DsButtonVariant = 'primary' | 'gold' | 'neutral' | 'danger';
+export type DsButtonVariant = 'primary' | 'daily' | 'secondary' | 'ghost' | 'danger';
 export type DsButtonSize = 'sm' | 'md' | 'lg';
 
 const VARIANT_CLS: Record<DsButtonVariant, string> = {
-  primary: 'ds-btn-primary ds-btn-shine',
-  gold: 'ds-btn-gold',
-  neutral: 'ds-btn-neutral',
+  primary: 'ds-btn-primary',
+  daily: 'ds-btn-daily',
+  secondary: 'ds-btn-secondary',
+  ghost: 'ds-btn-ghost',
   danger: 'ds-btn-danger',
 };
 
 const SIZE_CLS: Record<DsButtonSize, string> = {
-  sm: 'px-2.5 py-1 text-xs rounded-md',
-  md: 'px-3.5 py-2 text-sm rounded-md',
-  lg: 'px-4 py-3 text-base rounded-lg',
+  sm: 'px-3 py-1.5 text-xs',
+  md: 'px-4 py-2 text-sm',
+  lg: 'px-5 py-3 text-base',
 };
 
 interface DsButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: DsButtonVariant;
   size?: DsButtonSize;
+  retroPress?: boolean;
 }
 
 export function DsButton({
-  variant = 'neutral',
+  variant = 'secondary',
   size = 'md',
+  retroPress = false,
   className = '',
   type = 'button',
   children,
@@ -32,7 +35,9 @@ export function DsButton({
   return (
     <button
       type={type}
-      className={`ds-btn font-bold cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${VARIANT_CLS[variant]} ${SIZE_CLS[size]} ${className}`}
+      className={`ds-btn font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+        retroPress ? 'ds-cta-press' : ''
+      } ${VARIANT_CLS[variant]} ${SIZE_CLS[size]} ${className}`}
       {...rest}
     >
       {children}
