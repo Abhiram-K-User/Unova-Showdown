@@ -1,27 +1,243 @@
 @import "tailwindcss";
 
+:root {
+  --ds-bg: #10141c;
+  --ds-window: #1b2230;
+  --ds-window-hi: #252f42;
+  --ds-well: #0f141d;
+  --ds-paper: #eef2f7;
+  --ds-border: #3a4760;
+  --ds-border-strong: #536485;
+  --ds-bevel-light: rgba(255, 255, 255, 0.16);
+  --ds-bevel-dark: rgba(0, 0, 0, 0.48);
+  --ds-shadow: 4px 4px 0 #070a10;
+  --ds-shadow-sm: 2px 2px 0 #070a10;
+
+  --ds-blue: #2f7df6;
+  --ds-blue-dark: #1c4eb8;
+  --ds-gold: #eab308;
+  --ds-gold-dark: #a16207;
+
+  --ds-easy: #22c55e;
+  --ds-normal: #38bdf8;
+  --ds-hard: #a855f7;
+  --ds-master: #ef4444;
+
+  --font-arcade: 'Press Start 2P', 'Pixelify Sans', monospace;
+  --font-pixel: 'Pixelify Sans', 'Courier New', monospace;
+  --font-sans: 'Chakra Petch', system-ui, -apple-system, sans-serif;
+}
+
 @theme {
   --font-sans: 'Chakra Petch', system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
   body {
-    font-family: 'Chakra Petch', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
-    background-color: #141820;
-    color: #e6ecf5;
+    background-color: var(--ds-bg);
+    color: #eef2f7;
     overflow-x: hidden;
   }
 }
 
+.font-arcade {
+  font-family: var(--font-arcade);
+}
+
 .font-pixel {
-  font-family: 'Pixelify Sans', 'Courier New', monospace;
+  font-family: var(--font-pixel);
   letter-spacing: 0.01em;
 }
 
 .pixelated {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+/* Muted retro DS tiled/striped menu backdrop */
+.ds-backdrop {
+  background-color: var(--ds-bg);
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.022) 0px,
+      rgba(255, 255, 255, 0.022) 2px,
+      transparent 2px,
+      transparent 16px
+    ),
+    radial-gradient(rgba(148, 163, 184, 0.065) 1px, transparent 1px);
+  background-size: 22.6px 22.6px, 16px 16px;
+  animation: ds-bg-drift 32s linear infinite;
+}
+
+@keyframes ds-bg-drift {
+  0% { background-position: 0 0, 0 0; }
+  100% { background-position: 32px 32px, 16px 16px; }
+}
+
+/* Beveled Nintendo DS menu window with hard offset shadow */
+.ds-window {
+  background: linear-gradient(180deg, var(--ds-window-hi) 0%, var(--ds-window) 18%, #151b26 100%);
+  border: 2px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 2px 0 var(--ds-bevel-light),
+    inset 0 -2px 0 var(--ds-bevel-dark),
+    var(--ds-shadow);
+}
+
+/* Recessed inner panel well */
+.ds-well {
+  background-color: var(--ds-well);
+  border: 2px solid #283347;
+  box-shadow:
+    inset 0 2px 0 rgba(0, 0, 0, 0.5),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* DS hardware hinge divider (shown when screens stack) */
+.ds-hinge {
+  position: relative;
+  height: 18px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #2d374b 0%, #171d29 52%, #232c3d 100%);
+  border: 2px solid #41506b;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 3px 0 #070a10;
+}
+
+.ds-hinge::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: #0c1018;
+  border: 1px solid #354158;
+}
+
+/* Chunky tactile DS buttons */
+.ds-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-width: 2px;
+  border-style: solid;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.28),
+    3px 3px 0 #070a10;
+  transition: transform 110ms ease-out, box-shadow 110ms ease-out, filter 130ms ease-out, border-color 130ms ease-out;
+}
+
+.ds-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.ds-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 0 2px 0 rgba(0, 0, 0, 0.22),
+    1px 1px 0 #070a10;
+}
+
+.ds-btn:focus-visible,
+.ds-focus-ring:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
+}
+
+.ds-btn-primary {
+  border-color: #93c5fd;
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 52%, #1d4ed8 100%);
+  color: #ffffff;
+}
+
+.ds-btn-gold {
+  border-color: #fde047;
+  background: linear-gradient(180deg, #ca8a04 0%, #a16207 52%, #854d0e 100%);
+  color: #fef9c3;
+}
+
+.ds-btn-neutral {
+  border-color: #465570;
+  background: linear-gradient(180deg, #273246 0%, #1d2535 55%, #161c28 100%);
+  color: #e2e8f0;
+}
+
+.ds-btn-danger {
+  border-color: #fca5a5;
+  background: linear-gradient(180deg, #dc2626 0%, #b91c1c 55%, #991b1b 100%);
+  color: #fef2f2;
+}
+
+/* Subtle glossy hover sweep on dominant primary CTA */
+.ds-btn-shine {
+  overflow: hidden;
+}
+
+.ds-btn-shine::after {
+  content: '';
+  position: absolute;
+  top: -10%;
+  left: -45%;
+  width: 32%;
+  height: 120%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
+  transform: skewX(-22deg);
+  transition: left 360ms ease-out;
+  pointer-events: none;
+}
+
+.ds-btn-shine:hover:not(:disabled)::after {
+  left: 125%;
+}
+
+@keyframes ds-cursor-blink {
+  0%, 49% { opacity: 1; transform: translateX(0); }
+  50%, 100% { opacity: 0.25; transform: translateX(2px); }
+}
+
+.animate-ds-cursor {
+  animation: ds-cursor-blink 0.85s steps(2, end) infinite;
+}
+
+@keyframes ds-sprite-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.animate-ds-bob {
+  animation: ds-sprite-bob 1.2s steps(2, end) infinite;
+}
+
+@keyframes ds-card-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-ds-card-in {
+  animation: ds-card-in 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-backdrop,
+  .animate-ds-cursor,
+  .animate-ds-bob,
+  .animate-ds-card-in {
+    animation: none !important;
+  }
+
+  .ds-btn,
+  .ds-btn-shine::after {
+    transition: none !important;
+  }
 }
 
 /* Authentic Showdown / Gen 5 DS surface panels */
