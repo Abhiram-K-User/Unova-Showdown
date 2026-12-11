@@ -853,7 +853,7 @@ export function SetupScreen() {
               About &amp; Credits
             </button>
             <a
-              href="https://github.com"
+              href="https://github.com/Abhiram-K-User/Unova-Showdown"
               target="_blank"
               rel="noopener noreferrer"
               className="ds-focus-ring rounded hover:text-[#E6EAF2]"
