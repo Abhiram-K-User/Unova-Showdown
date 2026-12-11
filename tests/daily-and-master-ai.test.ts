@@ -25,9 +25,10 @@ describe('Daily Seed Challenge & Champion MasterAI', () => {
     const arenaB = getDailyArenaForDate('2026-11-18');
     expect(arenaA).toBe(arenaB);
 
-    const n1 = getDailyChallengeNumber('2026-11-18');
-    const n2 = getDailyChallengeNumber('2026-11-19');
-    expect(n2).toBe(n1 + 1);
+    const n1 = getDailyChallengeNumber('2026-12-11');
+    const n2 = getDailyChallengeNumber('2026-12-12');
+    expect(n1).toBe(1);
+    expect(n2).toBe(2);
 
     const masterWin = computeDailyScore({
       outcome: 'p1',

@@ -33,7 +33,7 @@ const DAILY_ARENAS: BattleArenaId[] = [
   'desert',
   'snow',
 ];
-const EPOCH_UTC_MS = Date.UTC(2026, 10, 1); // 2026-11-01 = Day #1
+const EPOCH_UTC_MS = Date.UTC(2026, 11, 11); // 2026-12-11 = Day #1
 
 const DIFFICULTY_MULT: Record<AIDifficulty, number> = {
   easy: 0.75,
