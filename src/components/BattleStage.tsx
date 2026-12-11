@@ -249,18 +249,6 @@ const HudPlate = memo(function HudPlate({
           ))}
         </div>
       )}
-
-      {isPlayer && (
-        <div className="mt-1.5 flex items-center gap-1.5">
-          <span className="text-[9px] font-bold tracking-wider text-[#60A5FA]">EXP</span>
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#0B0F17]">
-            <div
-              className="h-full rounded-full bg-[#38BDF8]"
-              style={{ width: `${32 + ((mon.num * 37 + mon.level * 13) % 58)}%` }}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 });
