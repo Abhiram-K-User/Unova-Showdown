@@ -143,7 +143,7 @@ const HudPlate = memo(function HudPlate({
   const statusBadge = mon.status ? STATUS_BADGES[mon.status] : null;
 
   return (
-    <div className="gen5-hud w-48 sm:w-60 xl:w-64 px-3 py-2 text-[#E6EAF2] select-none">
+    <div className="gen5-hud w-[172px] sm:w-60 xl:w-64 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[#E6EAF2] select-none">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="font-semibold text-xs sm:text-sm text-[#E6EAF2] truncate">{mon.name}</span>
@@ -378,7 +378,7 @@ const TeamIconStrip = memo(function TeamIconStrip({
   const p2ActiveSpecies = visualState.p2Active?.species;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#263045] bg-[#131A26] px-3 py-1.5 rounded-t-xl shrink-0">
+    <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 border-b border-[#263045] bg-[#131A26] px-2 sm:px-3 py-1 sm:py-1.5 rounded-t-xl shrink-0">
       {/* Player Team Pixel Sprite Icons */}
       <div className="flex items-center gap-1.5 min-w-0">
         <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A94A8] mr-1">
@@ -743,9 +743,9 @@ export function BattleStage() {
       />
 
       {/* 1. VIEWPORT (fixed screen-space container, overflow hidden) */}
-      <div className="relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden rounded-b-xl bg-[#0B0F17]">
+      <div className="relative w-full h-[300px] sm:h-[360px] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden rounded-b-xl bg-[#0B0F17]">
         {/* 2. CAMERA (ONLY element transformed by camera zoom/pan/shake) */}
-        <div ref={attachCamera} className="relative h-full w-full will-change-transform">
+        <div ref={attachCamera} className="absolute inset-0 will-change-transform">
           {/* 3. WORLD (fixed shared coordinate space: terrain, platforms, shadows, sprites, VFX, popups) */}
           <div className="relative h-full w-full">
             <ArenaCanvasRenderer
@@ -774,7 +774,7 @@ export function BattleStage() {
             />
 
             {/* Opponent Grounded Platform, Contact Shadow, Sprite & World-Space Popups */}
-            <div className="absolute left-[74%] top-[46%] -translate-x-1/2 -translate-y-full z-10 flex flex-col items-center">
+            <div className="absolute left-[74%] top-[50%] sm:top-[46%] -translate-x-1/2 -translate-y-full z-10 flex flex-col items-center">
               {visualState && (
                 <div className="mb-1">
                   <SideConditionBadges cond={visualState.p2Conditions} align="right" />
@@ -787,10 +787,10 @@ export function BattleStage() {
                     backgroundColor: arenaCfg.palette.platformTop,
                     borderColor: arenaCfg.palette.platformEdge,
                   }}
-                  className="pointer-events-none absolute -bottom-2.5 h-8 w-36 sm:w-44 rounded-[100%] border-2 shadow-[0_3px_8px_rgba(0,0,0,0.35)]"
+                  className="pointer-events-none absolute -bottom-2.5 h-7 sm:h-8 w-28 sm:w-44 rounded-[100%] border-2 shadow-[0_3px_8px_rgba(0,0,0,0.35)]"
                 />
                 {/* Soft contact shadow directly under sprite feet */}
-                <div className="pointer-events-none absolute -bottom-1 h-3.5 w-24 sm:w-28 rounded-[100%] bg-black/50" />
+                <div className="pointer-events-none absolute -bottom-1 h-3 sm:h-3.5 w-20 sm:w-28 rounded-[100%] bg-black/50" />
                 <QueuedPopupStack items={p2Callouts} speed={speed} />
                 <div className="relative z-10 pb-1">
                   {visualState?.p2Active && !visualState.p2Active.fainted && (
@@ -801,7 +801,7 @@ export function BattleStage() {
                       substitute={visualState.p2Active.substitute}
                       animState={stageEffect.p2Anim}
                       rimColor={p2RimColor}
-                      sizeClass="h-24 w-24 sm:h-32 sm:w-32 2xl:h-40 2xl:w-40"
+                      sizeClass="h-20 w-20 sm:h-32 sm:w-32 2xl:h-40 2xl:w-40"
                     />
                   )}
                 </div>
@@ -809,7 +809,7 @@ export function BattleStage() {
             </div>
 
             {/* Player Grounded Platform, Contact Shadow, Sprite & World-Space Popups */}
-            <div className="absolute left-[25%] top-[86%] -translate-x-1/2 -translate-y-full z-10 flex flex-col items-center">
+            <div className="absolute left-[24%] sm:left-[25%] top-[88%] sm:top-[86%] -translate-x-1/2 -translate-y-full z-10 flex flex-col items-center">
               <div className="relative flex items-end justify-center">
                 {/* Calm material-matched grounded terrain platform (larger perspective) */}
                 <div
@@ -817,10 +817,10 @@ export function BattleStage() {
                     backgroundColor: arenaCfg.palette.platformTop,
                     borderColor: arenaCfg.palette.platformEdge,
                   }}
-                  className="pointer-events-none absolute -bottom-3 h-10 w-44 sm:w-56 rounded-[100%] border-2 shadow-[0_4px_10px_rgba(0,0,0,0.4)]"
+                  className="pointer-events-none absolute -bottom-3 h-8 sm:h-10 w-32 sm:w-56 rounded-[100%] border-2 shadow-[0_4px_10px_rgba(0,0,0,0.4)]"
                 />
                 {/* Soft contact shadow directly under sprite feet */}
-                <div className="pointer-events-none absolute -bottom-1 h-4 w-32 sm:w-40 rounded-[100%] bg-black/55" />
+                <div className="pointer-events-none absolute -bottom-1 h-3.5 sm:h-4 w-24 sm:w-40 rounded-[100%] bg-black/55" />
                 <QueuedPopupStack items={p1Callouts} speed={speed} />
                 <div className="relative z-10 pb-1">
                   {visualState?.p1Active && !visualState.p1Active.fainted && (
@@ -832,7 +832,7 @@ export function BattleStage() {
                       substitute={visualState.p1Active.substitute}
                       animState={stageEffect.p1Anim}
                       rimColor={p1RimColor}
-                      sizeClass="h-28 w-28 sm:h-36 sm:w-36 xl:h-40 xl:w-40 2xl:h-48 2xl:w-48"
+                      sizeClass="h-24 w-24 sm:h-36 sm:w-36 xl:h-40 xl:w-40 2xl:h-48 2xl:w-48"
                     />
                   )}
                 </div>

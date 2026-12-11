@@ -170,10 +170,10 @@ export function App() {
   return (
     <div className="min-h-dvh lg:h-dvh lg:overflow-hidden grid grid-rows-[auto_minmax(0,1fr)] ds-backdrop text-[#E6EAF2]">
       {/* Grouped Slim Header */}
-      <header className="relative z-40 h-12 border-b border-[#263045] bg-[#131A26] px-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="relative z-40 h-12 border-b border-[#263045] bg-[#131A26] px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <PixelPokeballIcon className="h-5 w-5 shrink-0" />
-          <span className="font-pixel text-sm font-bold text-[#E6EAF2] truncate">
+          <span className="hidden sm:inline font-pixel text-sm font-bold text-[#E6EAF2] truncate">
             UNOVA SHOWDOWN
           </span>
           {isDailyRun && (
@@ -191,7 +191,7 @@ export function App() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Icon-only SFX Toggle */}
           <button
             type="button"
@@ -403,7 +403,7 @@ export function App() {
             <button
               type="button"
               onClick={forfeitBattle}
-              className="ds-btn ds-btn-danger ds-focus-ring px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              className="ds-btn ds-btn-danger ds-focus-ring px-2 sm:px-3 py-1.5 text-xs font-semibold cursor-pointer"
             >
               Forfeit
             </button>
@@ -412,7 +412,7 @@ export function App() {
           <button
             type="button"
             onClick={returnToSetup}
-            className="ds-btn ds-btn-secondary ds-focus-ring px-3 py-1.5 text-xs font-semibold cursor-pointer"
+            className="ds-btn ds-btn-secondary ds-focus-ring px-2 sm:px-3 py-1.5 text-xs font-semibold cursor-pointer"
           >
             Lobby
           </button>
