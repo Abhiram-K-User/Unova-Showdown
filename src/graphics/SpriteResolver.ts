@@ -49,21 +49,6 @@ export function getIconSpriteUrl(species: string, num: number): string {
   return `https://play.pokemonshowdown.com/sprites/gen5/${id}.png`;
 }
 
-export function getTrainerSpriteUrl(trainerId: string, animated = false): string {
-  const safe = trainerId.toLowerCase().replace(/[^a-z0-9-]/g, '');
-  return `/sprites/trainers/${safe}.${animated ? 'gif' : 'png'}`;
-}
-
-export function getTrainerBackSpriteUrl(trainerId: string, animated = false): string {
-  const safe = trainerId.toLowerCase().replace(/[^a-z0-9-]/g, '');
-  return `/sprites/trainers-back/${safe}.${animated ? 'gif' : 'png'}`;
-}
-
-export function getTrainerVsPortraitUrl(trainerId: string): string {
-  const safe = trainerId.toLowerCase().replace(/[^a-z0-9-]/g, '');
-  return `/sprites/vs/${safe}.png`;
-}
-
 /**
  * Preloads primary animated front/back sprites for both teams so mid-battle switches
  * appear instantaneously without network pop-in.
