@@ -208,4 +208,44 @@ describe('AI Tactics: Substitute awareness & balanced switching', () => {
     expect(chooseAIMove('master', fairPayload).startsWith('move ')).toBe(true);
     expect(chooseAIMove('master', cheatPayload).startsWith('move ')).toBe(true);
   });
+
+  it('Normal, Hard, and Master AI never chain consecutive Protect moves when stall volatile is active', () => {
+    const p1Team: PokemonSet[] = [
+      makeSet({
+        species: 'Blissey',
+        ability: 'Natural Cure',
+        moves: ['Seismic Toss', 'Soft-Boiled', 'Toxic', 'Protect'],
+      }),
+    ];
+    const p2Team: PokemonSet[] = [
+      makeSet({
+        species: 'Vaporeon',
+        item: 'Leftovers',
+        ability: 'Water Absorb',
+        moves: ['Protect', 'Scald', 'Ice Beam', 'Wish'],
+      }),
+    ];
+
+    const session = new BattleSession({
+      p1Team,
+      p2Team,
+      teamPreview: false,
+      customTeamMode: true,
+    });
+    session.consumeNewEvents();
+
+    // Turn 1: Vaporeon uses Protect, which sets the `stall` volatile for Turn 2
+    session.submitPlayerChoice('move 1'); // Seismic Toss (blocked by Protect)
+    session.submitAIChoice('move 1'); // Protect
+    session.consumeNewEvents();
+
+    const fairPayload = session.getAIRequestPayload(true, false);
+    const cheatPayload = session.getAIRequestPayload(true, true);
+
+    expect(fairPayload.aiActive?.volatiles).toContain('stall');
+    expect(chooseAIMove('normal', fairPayload)).not.toBe('move 1');
+    expect(chooseAIMove('hard', fairPayload)).not.toBe('move 1');
+    expect(chooseAIMove('master', fairPayload)).not.toBe('move 1');
+    expect(chooseAIMove('master', cheatPayload)).not.toBe('move 1');
+  });
 });

@@ -242,10 +242,16 @@ export function rankHardAIActions(payload: AIRequestPayload): ScoredAction[] {
           !aiActive.volatiles.includes('substitute') && aiActive.hpPercent > 50 && maxIncomingPct < 30
             ? 48
             : -60;
-      } else if (id === 'protect' || id === 'detect') {
-        const hasToxicOrLefties =
-          aiActive.item === 'Leftovers' || aiActive.item === 'Toxic Orb' || aiActive.item === 'Flame Orb' || Boolean(opp.status);
-        score = hasToxicOrLefties && !aiActive.volatiles.includes('protect') ? 30 : -45;
+      } else if (id === 'protect' || id === 'detect' || id === 'endure' || id === 'quickguard') {
+        const hasStall = aiActive.volatiles.includes('stall');
+        const hasResidualBenefit =
+          aiActive.item === 'Leftovers' ||
+          aiActive.item === 'Toxic Orb' ||
+          aiActive.item === 'Flame Orb' ||
+          opp.status === 'tox' ||
+          opp.status === 'psn' ||
+          opp.status === 'brn';
+        score = !hasStall && hasResidualBenefit ? 28 : -95;
       } else if (id === 'taunt') {
         score = !opp.volatiles.includes('taunt') ? 32 : -70;
       } else if (id === 'leechseed') {

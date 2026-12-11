@@ -73,6 +73,14 @@ export function chooseNormalAIMove(payload: AIRequestPayload, rng: () => number 
       } else if (['swordsdance', 'dragondance', 'calmmind', 'nastyplot', 'quiverdance', 'bulkup'].includes(m.id)) {
         const boostTotal = Object.values(aiActive.boosts).reduce((a, b) => a + (b || 0), 0);
         score = aiActive.hpPercent > 65 && boostTotal < 2 ? 32 : -15;
+      } else if (['protect', 'detect', 'endure', 'quickguard'].includes(m.id)) {
+        const hasStall = aiActive.volatiles.includes('stall');
+        const hasResidual =
+          aiActive.item === 'Leftovers' ||
+          aiActive.item === 'Toxic Orb' ||
+          aiActive.item === 'Flame Orb' ||
+          Boolean(opp.status);
+        score = !hasStall && hasResidual ? 14 : -95;
       } else {
         score = 12;
       }

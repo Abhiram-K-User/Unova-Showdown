@@ -450,17 +450,21 @@ export function chooseMasterAIMove(rawPayload: AIRequestPayload): string {
       ? evaluateActiveMatchup(payload.aiActive, payload.opponentActive, payload.moves, payload)
       : null;
   const oppHasSub = Boolean(payload.opponentActive?.volatiles.includes('substitute'));
+  const aiHasStall = Boolean(payload.aiActive?.volatiles.includes('stall'));
   const consecutiveSwitches = payload.consecutiveAISwitches ?? 0;
   const lastSwitchedOut = payload.lastAISwitchedOutSpecies ?? null;
 
-  // Take top 4 tactical moves (excluding moves guaranteed to fail into Substitute) + top 2 switch candidates
+  // Take top 4 tactical moves (excluding moves guaranteed to fail into Substitute or consecutive Protect/stall)
   const candidates: Array<{ choice: string; prior: number }> = [];
   const seen = new Set<string>();
   for (const act of hardRanked) {
-    if (oppHasSub && act.choice.startsWith('move ')) {
+    if (act.choice.startsWith('move ')) {
       const idx = Number(act.choice.slice(5));
       const m = payload.moves[idx - 1];
-      if (m && isBlockedBySubstituteGen5(m.id)) continue;
+      if (m && oppHasSub && isBlockedBySubstituteGen5(m.id)) continue;
+      if (m && aiHasStall && (m.id === 'protect' || m.id === 'detect' || m.id === 'endure' || m.id === 'quickguard')) {
+        continue;
+      }
     }
     if (!seen.has(act.choice)) {
       seen.add(act.choice);
