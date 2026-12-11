@@ -81,6 +81,7 @@ export function App() {
     masterVolume,
     sfxVolume,
     bgmVolume,
+    replayActive,
     currentTrackTitle,
     turn,
     setArena,
@@ -110,6 +111,7 @@ export function App() {
       masterVolume: s.masterVolume,
       sfxVolume: s.sfxVolume,
       bgmVolume: s.bgmVolume,
+      replayActive: s.replay.active,
       currentTrackTitle: s.currentTrackTitle,
       turn: s.visualState?.turn ?? 1,
       setArena: s.setArena,
@@ -182,6 +184,11 @@ export function App() {
           <span className="rounded-md border border-[#263045] bg-[#1A2333] px-2 py-0.5 text-xs font-semibold text-[#8A94A8] tabular-nums shrink-0">
             Turn {turn}
           </span>
+          {replayActive && (
+            <span className="rounded-md border border-[#3B82F6]/50 bg-[#3B82F6]/15 px-2 py-0.5 text-xs font-semibold text-[#60A5FA] shrink-0">
+              Replay
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -266,11 +273,10 @@ export function App() {
                         type="button"
                         aria-pressed={timeOfDay === tod}
                         onClick={() => setTimeOfDay(tod)}
-                        className={`ds-focus-ring rounded-lg border py-1 text-xs font-semibold capitalize cursor-pointer ${
-                          timeOfDay === tod
-                            ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                            : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8] hover:text-[#E6EAF2]'
-                        }`}
+                        className={`ds-focus-ring rounded-lg border py-1 text-xs font-semibold capitalize cursor-pointer ${timeOfDay === tod
+                          ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
+                          : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8] hover:text-[#E6EAF2]'
+                          }`}
                       >
                         {tod}
                       </button>
@@ -305,11 +311,10 @@ export function App() {
                     type="button"
                     aria-pressed={movingCamera}
                     onClick={() => setMovingCamera(!movingCamera)}
-                    className={`ds-focus-ring rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
-                      movingCamera
-                        ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                        : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8]'
-                    }`}
+                    className={`ds-focus-ring rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${movingCamera
+                      ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
+                      : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8]'
+                      }`}
                   >
                     Cam: {movingCamera ? 'Gen 5' : 'Static'}
                   </button>
@@ -317,11 +322,10 @@ export function App() {
                     type="button"
                     aria-pressed={trainerPortraitStyle === 'vs'}
                     onClick={() => setTrainerPortraitStyle(trainerPortraitStyle === 'full' ? 'vs' : 'full')}
-                    className={`ds-focus-ring rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
-                      trainerPortraitStyle === 'vs'
-                        ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                        : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8]'
-                    }`}
+                    className={`ds-focus-ring rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${trainerPortraitStyle === 'vs'
+                      ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
+                      : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8]'
+                      }`}
                   >
                     Art: {trainerPortraitStyle === 'vs' ? 'VS' : 'Full'}
                   </button>

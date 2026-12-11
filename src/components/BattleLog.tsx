@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { dex5 } from '../engine/Gen5Data';
+import { getIconSpriteUrl } from '../graphics/SpriteResolver';
 import { formatDailyShareText } from '../store/dailySeed';
 import { useBattleStore } from '../store/useBattleStore';
 import type { LogTone } from '../types/battle';
@@ -18,6 +20,12 @@ const TONE_CLASS: Record<LogTone, string> = {
   win: 'mt-2 rounded border border-amber-400/50 bg-amber-950/50 px-2.5 py-2 font-bold text-amber-200',
 };
 
+function getMiniHpColor(pct: number): string {
+  if (pct > 50) return 'bg-[#22C55E]';
+  if (pct > 20) return 'bg-[#EAB308]';
+  return 'bg-[#EF4444]';
+}
+
 export function BattleLog() {
   const {
     difficulty,
@@ -31,9 +39,15 @@ export function BattleLog() {
     phase,
     winner,
     rawLogText,
+    visualState,
+    playerTeam,
+    opponentIntel,
+    replayActive,
+    hasReplay,
     startNewBattle,
     startDailyBattle,
     startCustomTeamBattle,
+    startReplay,
     returnToSetup,
   } = useBattleStore(
     useShallow((s) => ({
@@ -48,18 +62,25 @@ export function BattleLog() {
       phase: s.phase,
       winner: s.winner,
       rawLogText: s.rawLogText,
+      visualState: s.visualState,
+      playerTeam: s.playerTeam,
+      opponentIntel: s.opponentIntel,
+      replayActive: s.replay.active,
+      hasReplay: s.recordedEvents.length > 0 && s.initialReplayVisual !== null,
       startNewBattle: s.startNewBattle,
       startDailyBattle: s.startDailyBattle,
       startCustomTeamBattle: s.startCustomTeamBattle,
+      startReplay: s.startReplay,
       returnToSetup: s.returnToSetup,
     }))
   );
 
   const [copiedDaily, setCopiedDaily] = useState(false);
+  const [copiedLog, setCopiedLog] = useState(false);
   const [dismissedOutcomeKey, setDismissedOutcomeKey] = useState<string | null>(null);
   const logScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const outcomeKey = phase === 'ended' ? `${matchup?.seed ?? 'match'}:${winner ?? ''}:${battleLog.length}` : null;
+  const outcomeKey = phase === 'ended' ? `${matchup?.seed ?? 'match'}:${winner ?? ''}` : null;
   const modalDismissed = outcomeKey !== null && dismissedOutcomeKey === outcomeKey;
 
   useEffect(() => {
@@ -70,9 +91,23 @@ export function BattleLog() {
   }, [battleLog.length]);
 
   const handleCopyReplay = () => {
-    if (rawLogText) {
-      void navigator.clipboard.writeText(rawLogText);
-    }
+    if (!rawLogText) return;
+    void navigator.clipboard?.writeText(rawLogText);
+    setCopiedLog(true);
+    setTimeout(() => setCopiedLog(false), 1800);
+  };
+
+  const handleDownloadReplay = () => {
+    if (!rawLogText || typeof document === 'undefined') return;
+    const blob = new Blob([rawLogText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `unova-showdown-replay-${matchup?.seed || 'battle'}.log`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const handleCopyDaily = () => {
@@ -94,42 +129,76 @@ export function BattleLog() {
   const diffRecord = careerStats[difficulty];
 
   const renderResultActions = () => (
-    <div className="grid grid-cols-2 gap-3">
-      <button
-        type="button"
-        onClick={() => handlePlayRandomOrCustom()}
-        className="ds-btn ds-btn-primary ds-cta-press py-2.5 text-sm font-semibold cursor-pointer"
-      >
-        {battleMode === 'custom' ? 'New Opponent' : 'New Random'}
-      </button>
-      {isDailyRun ? (
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-2 gap-3">
         <button
           type="button"
-          onClick={() => void startDailyBattle()}
-          className="ds-btn ds-btn-daily py-2.5 text-sm font-semibold cursor-pointer"
+          onClick={() => handlePlayRandomOrCustom()}
+          className="ds-btn ds-btn-primary ds-cta-press py-2.5 text-sm font-semibold cursor-pointer"
         >
-          Retry Daily
+          {battleMode === 'custom' ? 'New Opponent' : 'New Random'}
         </button>
-      ) : (
+        {isDailyRun ? (
+          <button
+            type="button"
+            onClick={() => void startDailyBattle()}
+            className="ds-btn ds-btn-daily py-2.5 text-sm font-semibold cursor-pointer"
+          >
+            Retry Daily
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handlePlayRandomOrCustom(matchup?.seed)}
+            className="ds-btn ds-btn-secondary py-2.5 text-sm font-semibold cursor-pointer"
+          >
+            Rematch
+          </button>
+        )}
+      </div>
+      {hasReplay && (
         <button
           type="button"
-          onClick={() => handlePlayRandomOrCustom(matchup?.seed)}
-          className="ds-btn ds-btn-secondary py-2.5 text-sm font-semibold cursor-pointer"
+          onClick={startReplay}
+          className="ds-btn ds-btn-secondary w-full py-2 text-xs font-semibold border-[#3B82F6]/60 text-[#60A5FA] hover:bg-[#3B82F6]/15 cursor-pointer"
         >
-          Rematch
+          ▶ Watch Battle Replay
         </button>
       )}
     </div>
   );
 
+  // Full post-match teams summary (reveals unrevealed bench Pokémon cleanly once match ends)
+  const p1Summary = playerTeam.map((mon, idx) => {
+    const slot = visualState?.p1Party[idx];
+    const fainted = slot?.fainted ?? mon.fainted;
+    const hpPct = fainted ? 0 : Math.max(0, Math.min(100, slot?.hpPercent ?? mon.hpPercent));
+    return { species: mon.species, num: mon.num, level: mon.level, fainted, hpPct };
+  });
+
+  const p2Summary = (matchup?.p2Team || []).map((set, idx) => {
+    const spName = set.species || set.name;
+    const sp = dex5.species.get(spName);
+    const intel = opponentIntel.find((o) => o.species === sp.name) ?? opponentIntel[idx];
+    const slot = visualState?.p2Party[idx];
+    const fainted = slot?.fainted ?? intel?.fainted ?? false;
+    const hpPct = fainted ? 0 : Math.max(0, Math.min(100, slot?.hpPercent ?? intel?.hpPercent ?? 100));
+    return {
+      species: sp.name || spName,
+      num: sp.num,
+      level: set.level || intel?.level || 100,
+      fainted,
+      hpPct,
+    };
+  });
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      {/* Compact Inline Result Card when modal dismissed */}
-      {phase === 'ended' && modalDismissed && (
+      {/* Compact Inline Result Card when modal dismissed (hidden during active replay) */}
+      {phase === 'ended' && modalDismissed && !replayActive && (
         <div
-          className={`ds-window shrink-0 p-4 space-y-3 border-t-[3px] ${
-            winner === 'p1' ? 'border-t-[#22C55E]' : winner === 'p2' ? 'border-t-[#EF4444]' : 'border-t-[#3B82F6]'
-          }`}
+          className={`ds-window shrink-0 p-4 space-y-3 border-t-[3px] ${winner === 'p1' ? 'border-t-[#22C55E]' : winner === 'p2' ? 'border-t-[#EF4444]' : 'border-t-[#3B82F6]'
+            }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-pixel text-sm font-bold text-[#E6EAF2]">
@@ -143,8 +212,8 @@ export function BattleLog() {
         </div>
       )}
 
-      {/* Unified Victory / Defeat Result Modal */}
-      {phase === 'ended' && !modalDismissed && (
+      {/* Unified Victory / Defeat Result Modal (hidden during active replay) */}
+      {phase === 'ended' && !modalDismissed && !replayActive && (
         <div
           role="dialog"
           aria-modal="true"
@@ -156,7 +225,7 @@ export function BattleLog() {
               borderTopWidth: '3px',
               borderTopColor: winner === 'p1' ? '#22C55E' : winner === 'p2' ? '#EF4444' : '#3B82F6',
             }}
-            className="ds-window w-full max-w-md p-6 space-y-6"
+            className="ds-window w-full max-w-lg p-6 space-y-5"
           >
             <div className="space-y-2 text-center">
               <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
@@ -170,6 +239,59 @@ export function BattleLog() {
                 (Best Streak {diffRecord.bestStreak})
               </p>
             </div>
+
+            {/* Post-Match Pixel Sprite Team Summary */}
+            {(p1Summary.length > 0 || p2Summary.length > 0) && (
+              <div className="ds-well p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                    Your Team
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {p1Summary.map((mon, idx) => (
+                      <div
+                        key={`res-p1-${idx}`}
+                        title={`${mon.species} Lv.${mon.level} (${mon.fainted ? 'Fainted' : `${Math.ceil(mon.hpPct)}% HP`})`}
+                        className="flex flex-col items-center rounded border border-[#263045] bg-[#131A26] p-0.5"
+                      >
+                        <img
+                          src={getIconSpriteUrl(mon.species, mon.num)}
+                          alt={mon.species}
+                          className={`pixelated h-7 w-7 object-contain ${mon.fainted ? 'grayscale opacity-35' : ''}`}
+                        />
+                        <div className="mt-0.5 h-[2px] w-7 overflow-hidden rounded-full bg-[#0B0F17]">
+                          <div className={`h-full ${getMiniHpColor(mon.hpPct)}`} style={{ width: `${mon.hpPct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-[#263045] pt-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                    Opponent Team
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {p2Summary.map((mon, idx) => (
+                      <div
+                        key={`res-p2-${idx}`}
+                        title={`${mon.species} Lv.${mon.level} (${mon.fainted ? 'Fainted' : `${Math.ceil(mon.hpPct)}% HP`})`}
+                        className="flex flex-col items-center rounded border border-[#263045] bg-[#131A26] p-0.5"
+                      >
+                        <img
+                          src={getIconSpriteUrl(mon.species, mon.num)}
+                          alt={mon.species}
+                          className={`pixelated h-7 w-7 object-contain ${mon.fainted ? 'grayscale opacity-35' : ''}`}
+                        />
+                        <div className="mt-0.5 h-[2px] w-7 overflow-hidden rounded-full bg-[#0B0F17]">
+                          <div className={`h-full ${getMiniHpColor(mon.hpPct)}`} style={{ width: `${mon.hpPct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {isDailyRun && lastDailyResult && (
               <div className="ds-well p-4 space-y-2 border-[#F5B53F]/50">
@@ -224,15 +346,26 @@ export function BattleLog() {
       <div className="ds-window flex-1 min-h-[240px] lg:min-h-0 flex flex-col overflow-hidden">
         <div className="flex items-center justify-between border-b border-[#263045] px-4 py-2.5 shrink-0">
           <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
-            Battle Log
+            {replayActive ? 'Replay Log' : 'Battle Log'}
           </span>
-          <button
-            type="button"
-            onClick={handleCopyReplay}
-            className="ds-focus-ring rounded text-xs font-semibold text-[#3B82F6] hover:underline cursor-pointer"
-          >
-            Copy
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleCopyReplay}
+              className="ds-focus-ring rounded text-xs font-semibold text-[#3B82F6] hover:underline cursor-pointer"
+            >
+              {copiedLog ? 'Copied!' : 'Copy'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadReplay}
+              disabled={!rawLogText}
+              title="Download Pokémon Showdown .log replay file"
+              className="ds-focus-ring rounded text-xs font-semibold text-[#8A94A8] hover:text-[#E6EAF2] disabled:opacity-40 cursor-pointer"
+            >
+              .log
+            </button>
+          </div>
         </div>
 
         <div

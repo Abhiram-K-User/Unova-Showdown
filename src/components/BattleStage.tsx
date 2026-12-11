@@ -1,22 +1,27 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { pokemonAudio } from '../audio/PokemonAudioEngine';
-import { TYPE_COLORS } from '../engine/Gen5Data';
+import { dex5, TYPE_COLORS } from '../engine/Gen5Data';
 import { ArenaCanvasRenderer } from '../graphics/ArenaCanvasRenderer';
 import { ARENA_CONFIGS } from '../graphics/ArenaConfig';
 import { BattleCameraController } from '../graphics/BattleCameraController';
 import { MoveVfxCanvas, type MoveVfxHandle } from '../graphics/MoveVfxCanvas';
+import { getIconSpriteUrl } from '../graphics/SpriteResolver';
 import { resolveMoveVfx } from '../graphics/VfxRegistry';
 import { registerStageAnimator, useBattleStore, type CalloutTone, type FloatingCallout } from '../store/useBattleStore';
 import type {
+  AIDifficulty,
   BoostStat,
   OpponentIntelSlot,
   PlaybackSpeed,
+  PokemonView,
   SideConditions,
   StatusId,
   VisualSidePokemon,
+  VisualStageState,
 } from '../types/battle';
 import { PokemonSprite } from './PokemonSprite';
+import { PixelPokeballIcon } from './ui/PixelIcons';
 
 const STATUS_BADGES: Record<StatusId, { label: string; cls: string }> = {
   brn: { label: 'BRN', cls: 'bg-[#e05626] text-white border-[#fca583]' },
@@ -350,10 +355,195 @@ const QueuedPopupStack = memo(function QueuedPopupStack({
   );
 });
 
+const STATUS_DOT: Record<StatusId, string> = {
+  brn: 'bg-[#e05626]',
+  par: 'bg-[#eab308]',
+  psn: 'bg-[#9333ea]',
+  tox: 'bg-[#7e22ce]',
+  slp: 'bg-[#64748b]',
+  frz: 'bg-[#38bdf8]',
+};
+
+const OPPONENT_NAME: Record<AIDifficulty, string> = {
+  easy: 'Youngster',
+  normal: 'Ace Trainer',
+  hard: 'Ingo',
+  master: 'Iris',
+};
+
+const TeamIconStrip = memo(function TeamIconStrip({
+  visualState,
+  playerTeam,
+  opponentIntel,
+  difficulty,
+  replayActive,
+}: {
+  visualState: VisualStageState | null;
+  playerTeam: PokemonView[];
+  opponentIntel: OpponentIntelSlot[];
+  difficulty: AIDifficulty;
+  replayActive: boolean;
+}) {
+  if (!visualState) return null;
+
+  const p1ActiveSpecies = visualState.p1Active?.species;
+  const p2ActiveSpecies = visualState.p2Active?.species;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#263045] bg-[#131A26] px-3 py-1.5 rounded-t-xl shrink-0">
+      {/* Player Team Pixel Sprite Icons */}
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A94A8] mr-1">
+          You
+        </span>
+        <div className="flex items-center gap-1" aria-label="Your team">
+          {visualState.p1Party.map((slot, idx) => {
+            const view = playerTeam.find((p) => p.species === slot.species) ?? playerTeam[idx];
+            const num = view?.num ?? dex5.species.get(slot.species).num;
+            const isActive = Boolean(p1ActiveSpecies && p1ActiveSpecies === slot.species && !slot.fainted);
+            const hpPct = Math.max(0, Math.min(100, slot.hpPercent));
+            const tooltip = view
+              ? `${view.species} Lv.${view.level} (${slot.fainted ? 'Fainted' : `${Math.ceil(hpPct)}% HP`})\n${view.ability} · ${view.item}\n${view.moves.map((m) => m.name).join(', ')}`
+              : `${slot.species} (${slot.fainted ? 'Fainted' : `${Math.ceil(hpPct)}% HP`})`;
+
+            return (
+              <div
+                key={`p1-icon-${idx}`}
+                title={tooltip}
+                className={`relative flex flex-col items-center rounded-md border p-0.5 transition-colors ${
+                  isActive
+                    ? 'border-[#3B82F6] bg-[#1A2333]'
+                    : slot.fainted
+                      ? 'border-[#263045] bg-[#0B0F17]/60'
+                      : 'border-[#263045] bg-[#0B0F17]'
+                }`}
+              >
+                <img
+                  src={getIconSpriteUrl(slot.species, num)}
+                  alt={slot.species}
+                  decoding="async"
+                  className={`pixelated h-6 w-6 sm:h-7 sm:w-7 object-contain ${
+                    slot.fainted ? 'grayscale opacity-35' : ''
+                  }`}
+                />
+                {!slot.fainted && slot.status && (
+                  <span
+                    className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[#0B0F17] ${STATUS_DOT[slot.status]}`}
+                  />
+                )}
+                <div className="mt-0.5 h-[2px] w-6 sm:w-7 overflow-hidden rounded-full bg-[#131A26]">
+                  <div className={`h-full ${getHpColor(hpPct)}`} style={{ width: `${hpPct}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Center VS / Replay Pill */}
+      <div className="hidden md:flex items-center">
+        {replayActive ? (
+          <span className="rounded border border-[#3B82F6]/60 bg-[#3B82F6]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[#60A5FA]">
+            Replay
+          </span>
+        ) : (
+          <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8A94A8]">VS</span>
+        )}
+      </div>
+
+      {/* Opponent Team Pixel Sprite Icons */}
+      <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1" aria-label="Opponent team">
+          {visualState.p2Party.map((slot, idx) => {
+            const intel = opponentIntel.find((o) => o.species === slot.species) ?? opponentIntel[idx];
+            const isRevealed = Boolean(slot.revealed && slot.species !== 'Unknown');
+            const num = isRevealed ? (intel?.num ?? dex5.species.get(slot.species).num) : 0;
+            const isActive = Boolean(isRevealed && p2ActiveSpecies && p2ActiveSpecies === slot.species && !slot.fainted);
+            const hpPct = Math.max(0, Math.min(100, slot.hpPercent));
+
+            if (!isRevealed) {
+              return (
+                <div
+                  key={`p2-icon-${idx}`}
+                  title="Unrevealed Pokémon"
+                  className="flex h-8 w-7 sm:h-9 sm:w-8 items-center justify-center rounded-md border border-[#263045] bg-[#0B0F17]/80"
+                >
+                  <PixelPokeballIcon className="h-4 w-4 opacity-45" />
+                </div>
+              );
+            }
+
+            const movesText =
+              intel && intel.revealedMoves.length > 0
+                ? intel.revealedMoves.map((m) => m.name).join(', ')
+                : 'No moves revealed';
+            const titleText = `${slot.species}${intel ? ` Lv.${intel.level}` : ''} (${
+              slot.fainted ? 'Fainted' : `${Math.ceil(hpPct)}% HP`
+            })${movesText !== 'No moves revealed' ? ` — ${movesText}` : ''}`;
+
+            return (
+              <div
+                key={`p2-icon-${idx}`}
+                title={titleText}
+                className={`group relative flex flex-col items-center rounded-md border p-0.5 transition-colors ${
+                  isActive
+                    ? 'border-[#EF4444] bg-[#1A2333]'
+                    : slot.fainted
+                      ? 'border-[#263045] bg-[#0B0F17]/60'
+                      : 'border-[#263045] bg-[#0B0F17]'
+                }`}
+              >
+                <img
+                  src={getIconSpriteUrl(slot.species, num)}
+                  alt={slot.species}
+                  decoding="async"
+                  className={`pixelated h-6 w-6 sm:h-7 sm:w-7 object-contain ${
+                    slot.fainted ? 'grayscale opacity-35' : ''
+                  }`}
+                />
+                {!slot.fainted && slot.status && (
+                  <span
+                    className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-[#0B0F17] ${STATUS_DOT[slot.status]}`}
+                  />
+                )}
+                <div className="mt-0.5 h-[2px] w-6 sm:w-7 overflow-hidden rounded-full bg-[#131A26]">
+                  <div className={`h-full ${getHpColor(hpPct)}`} style={{ width: `${hpPct}%` }} />
+                </div>
+
+                {intel && (
+                  <div className="pointer-events-none invisible group-hover:visible absolute right-0 top-full z-50 mt-1.5 w-44 rounded-lg border border-[#263045] bg-[#131A26]/95 p-2 text-xs text-[#E6EAF2] shadow-xl">
+                    <div className="flex items-center justify-between gap-1 font-semibold">
+                      <span className="truncate">{slot.species}</span>
+                      <span className="text-[#8A94A8] tabular-nums">Lv.{intel.level}</span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#8A94A8]">
+                      {slot.fainted ? 'Fainted' : `${Math.ceil(hpPct)}% HP`}
+                      {slot.status ? ` · ${slot.status.toUpperCase()}` : ''}
+                      {intel.knownItem ? ` · ${intel.knownItem}` : ''}
+                    </div>
+                    {intel.knownAbility && <div className="text-[11px] text-sky-300">Ability: {intel.knownAbility}</div>}
+                    <div className="mt-1 border-t border-[#263045] pt-1 text-[11px] text-[#E6EAF2]">{movesText}</div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A94A8] ml-1">
+          {OPPONENT_NAME[difficulty]}
+        </span>
+      </div>
+    </div>
+  );
+});
+
 export function BattleStage() {
   const {
     visualState,
+    playerTeam,
     opponentIntel,
+    difficulty,
+    replayActive,
     matchupSeed,
     arena,
     timeOfDay,
@@ -365,7 +555,10 @@ export function BattleStage() {
   } = useBattleStore(
     useShallow((s) => ({
       visualState: s.visualState,
+      playerTeam: s.playerTeam,
       opponentIntel: s.opponentIntel,
+      difficulty: s.difficulty,
+      replayActive: s.replay.active,
       matchupSeed: s.matchup?.seed ?? '',
       arena: s.arena,
       timeOfDay: s.timeOfDay,
@@ -527,9 +720,18 @@ export function BattleStage() {
   const p2Callouts = useMemo(() => callouts.filter((c) => c.side === 'p2'), [callouts]);
 
   return (
-    <div className="ds-window overflow-hidden flex-1 min-h-0 flex flex-col">
+    <div className="ds-window flex-1 min-h-0 flex flex-col">
+      {/* Screen-Space Player & Opponent Pixel Sprite Team Icons */}
+      <TeamIconStrip
+        visualState={visualState}
+        playerTeam={playerTeam}
+        opponentIntel={opponentIntel}
+        difficulty={difficulty}
+        replayActive={replayActive}
+      />
+
       {/* 1. VIEWPORT (fixed screen-space container, overflow hidden) */}
-      <div className="relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden bg-[#0B0F17]">
+      <div className="relative w-full flex-1 min-h-[250px] sm:min-h-[300px] lg:min-h-0 overflow-hidden rounded-b-xl bg-[#0B0F17]">
         {/* 2. CAMERA (ONLY element transformed by camera zoom/pan/shake) */}
         <div ref={attachCamera} className="relative h-full w-full will-change-transform">
           {/* 3. WORLD (fixed shared coordinate space: terrain, platforms, shadows, sprites, VFX, popups) */}

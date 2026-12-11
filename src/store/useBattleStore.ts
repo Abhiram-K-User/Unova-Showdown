@@ -17,6 +17,14 @@ import {
   type DailyProgressState,
   type DailyRunRecord,
 } from './dailySeed';
+import {
+  applyEventToVisual,
+  buildInitialReplayVisual,
+  computeReplayTurnMarkers,
+  getEventLogEntry,
+  reconstructReplayStateAt,
+  type ReplaySpeedMultiplier,
+} from './replayUtils';
 import type {
   ActiveChoiceState,
   AIDifficulty,
@@ -94,6 +102,14 @@ interface BattleStoreState {
   winner: 'p1' | 'p2' | 'tie' | null;
   rawLogText: string;
   currentTrackTitle: string | null;
+  recordedEvents: AnimationEvent[];
+  initialReplayVisual: VisualStageState | null;
+  replay: {
+    active: boolean;
+    playing: boolean;
+    eventIndex: number;
+    speedMultiplier: ReplaySpeedMultiplier;
+  };
 
   setDifficulty: (d: AIDifficulty) => void;
   setSpeed: (s: PlaybackSpeed) => void;
@@ -119,10 +135,23 @@ interface BattleStoreState {
   submitPlayerAction: (choice: string) => Promise<void>;
   forfeitBattle: () => void;
   returnToSetup: () => void;
+
+  startReplay: () => void;
+  pauseReplay: () => void;
+  resumeReplay: () => void;
+  seekReplayToEvent: (index: number) => void;
+  seekReplayToTurn: (turn: number) => void;
+  stepReplayEvent: (delta: -1 | 1) => void;
+  setReplaySpeed: (mult: ReplaySpeedMultiplier) => void;
+  exitReplay: () => void;
 }
 
 let activeSession: BattleSession | null = null;
 let battleRunCounter = 0;
+let replayRunCounter = 0;
+let savedPostMatchSnapshot: VisualStageState | null = null;
+let savedPostMatchLog: BattleLogEntry[] = [];
+let savedPostMatchCaption = '';
 let vfxCounter = 0;
 let calloutCounter = 0;
 let logCounter = 0;
@@ -248,174 +277,13 @@ function getDelayForEvent(ev: AnimationEvent, speed: PlaybackSpeed): number {
   }
 }
 
-function cloneVisual(v: VisualStageState): VisualStageState {
-  return {
-    turn: v.turn,
-    p1Active: v.p1Active
-      ? { ...v.p1Active, boosts: { ...v.p1Active.boosts }, volatiles: [...v.p1Active.volatiles], types: [...v.p1Active.types] }
-      : null,
-    p2Active: v.p2Active
-      ? { ...v.p2Active, boosts: { ...v.p2Active.boosts }, volatiles: [...v.p2Active.volatiles], types: [...v.p2Active.types] }
-      : null,
-    p1Party: v.p1Party.map((p) => ({ ...p })),
-    p2Party: v.p2Party.map((p) => ({ ...p })),
-    p1Conditions: { ...v.p1Conditions },
-    p2Conditions: { ...v.p2Conditions },
-    field: { ...v.field },
-  };
-}
-
-function applyEventToVisual(state: VisualStageState, ev: AnimationEvent): VisualStageState {
-  const next = cloneVisual(state);
-  switch (ev.type) {
-    case 'TURN':
-      next.turn = ev.turn;
-      break;
-
-    case 'SWITCH': {
-      const targetActive = {
-        name: ev.name,
-        species: ev.species,
-        num: ev.num,
-        level: ev.level,
-        gender: ev.gender,
-        shiny: ev.shiny,
-        types: ev.types,
-        hp: ev.hp,
-        maxhp: ev.maxhp,
-        hpPercent: ev.hpPercent,
-        status: ev.status,
-        fainted: false,
-        boosts: {},
-        volatiles: [],
-        substitute: false,
-      };
-      if (ev.side === 'p1') next.p1Active = targetActive;
-      else next.p2Active = targetActive;
-      break;
-    }
-
-    case 'FORM_CHANGE': {
-      const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-      if (target) {
-        target.species = ev.species;
-        target.num = ev.num;
-        target.types = ev.types;
-      }
-      break;
-    }
-
-    case 'DAMAGE': {
-      const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-      if (target) {
-        target.hp = ev.hp;
-        target.maxhp = ev.maxhp;
-        target.hpPercent = ev.hpPercent;
-      }
-      break;
-    }
-
-    case 'HEAL': {
-      const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-      if (target) {
-        target.hp = ev.hp;
-        target.maxhp = ev.maxhp;
-        target.hpPercent = ev.hpPercent;
-      }
-      break;
-    }
-
-    case 'STATUS': {
-      const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-      if (target) target.status = ev.status;
-      break;
-    }
-
-    case 'CURE_STATUS': {
-      const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-      if (target) target.status = null;
-      break;
-    }
-
-    case 'BOOST': {
-      const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-      if (target) {
-        const cur = target.boosts[ev.stat] || 0;
-        target.boosts[ev.stat] = Math.max(-6, Math.min(6, cur + ev.amount));
-      }
-      break;
-    }
-
-    case 'CLEAR_BOOSTS': {
-      if (ev.text.includes('All stat changes')) {
-        if (next.p1Active) next.p1Active.boosts = {};
-        if (next.p2Active) next.p2Active.boosts = {};
-      } else {
-        const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-        if (target) target.boosts = {};
-      }
-      break;
-    }
-
-    case 'WEATHER':
-      next.field.weather = ev.weather;
-      break;
-
-    case 'SIDE_CONDITION': {
-      const cond = ev.side === 'p1' ? next.p1Conditions : next.p2Conditions;
-      const eff = ev.effect.toLowerCase();
-      if (eff === 'stealth rock') cond.stealthRock = !ev.ended;
-      else if (eff === 'spikes') cond.spikes = ev.ended ? 0 : Math.min(3, cond.spikes + 1);
-      else if (eff === 'toxic spikes') cond.toxicSpikes = ev.ended ? 0 : Math.min(2, cond.toxicSpikes + 1);
-      else if (eff === 'reflect') cond.reflect = ev.ended ? 0 : 5;
-      else if (eff === 'light screen') cond.lightScreen = ev.ended ? 0 : 5;
-      else if (eff === 'tailwind') cond.tailwind = ev.ended ? 0 : 4;
-      break;
-    }
-
-    case 'FIELD_EFFECT': {
-      const eff = ev.effect.toLowerCase();
-      if (eff === 'trick room') next.field.trickRoom = !ev.ended;
-      else if (eff === 'gravity') next.field.gravity = !ev.ended;
-      break;
-    }
-
-    case 'VOLATILE': {
-      const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-      if (target) {
-        const eff = ev.effect.toLowerCase();
-        if (eff === 'substitute') target.substitute = !ev.ended;
-        if (ev.ended) target.volatiles = target.volatiles.filter((v) => v !== eff);
-        else if (!target.volatiles.includes(eff)) target.volatiles.push(eff);
-      }
-      break;
-    }
-
-    case 'FAINT': {
-      const target = ev.side === 'p1' ? next.p1Active : next.p2Active;
-      if (target) {
-        target.hp = 0;
-        target.hpPercent = 0;
-        target.fainted = true;
-        target.status = null;
-      }
-      break;
-    }
-
-    default:
-      break;
-  }
-  return next;
-}
-
 function appendLog(log: BattleLogEntry[], turn: number, text: string, tone: LogTone): BattleLogEntry[] {
   if (!text) return log;
   return [...log, { id: `log-${++logCounter}`, turn, text, tone }];
 }
 
 export const useBattleStore = create<BattleStoreState>((set, get) => {
-  function pushCallout(runId: number, side: 'p1' | 'p2', text: string, tone: CalloutTone) {
-    const speed = get().speed;
+  function pushCallout(runId: number, side: 'p1' | 'p2', text: string, tone: CalloutTone, speed: PlaybackSpeed) {
     if (speed === 'instant' || !text) return;
     const id = ++calloutCounter;
     set((prev) => ({
@@ -428,246 +296,250 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     }, ttl);
   }
 
+  async function executeVisualEventStep(params: {
+    runId: number;
+    ev: AnimationEvent;
+    speed: PlaybackSpeed;
+    isLive: boolean;
+    dimState: { dim?: StageDimState; heavy: boolean };
+    extraDelayScale?: number;
+  }) {
+    const { runId, ev, speed, isLive, dimState, extraDelayScale = 1 } = params;
+    const curVisual = get().visualState;
+    const nextVisual = curVisual ? applyEventToVisual(curVisual, ev) : curVisual;
+
+    let nextCaption = get().stageEffect.caption;
+    let p1Anim: SpriteAnimState = 'idle';
+    let p2Anim: SpriteAnimState = 'idle';
+    let stageShake = false;
+    let cameraFocus: 'neutral' | 'p1' | 'p2' = 'neutral';
+    let stageDim: StageDimState | undefined;
+    let vfxTrigger: ActiveVfxTrigger | null = null;
+    let onImpactCallback: (() => void) | undefined;
+
+    switch (ev.type) {
+      case 'TURN':
+        dimState.dim = undefined;
+        dimState.heavy = false;
+        nextCaption = `Turn ${ev.turn}`;
+        break;
+
+      case 'SWITCH':
+        dimState.dim = undefined;
+        dimState.heavy = false;
+        nextCaption = ev.text;
+        if (ev.side === 'p1') p1Anim = 'sendout';
+        else p2Anim = 'sendout';
+        cameraFocus = ev.side;
+        vfxTrigger = { id: ++vfxCounter, kind: 'switch', side: ev.side };
+        if (speed !== 'instant') {
+          pokemonAudio.sfxBallThrow();
+          setTimeout(() => {
+            if (runId === battleRunCounter) pokemonAudio.playCry(ev.species, ev.num, false);
+          }, speed === 'fast' ? 60 : 120);
+        }
+        break;
+
+      case 'MOVE': {
+        nextCaption = ev.text;
+        if (ev.side === 'p1') p1Anim = 'lunge';
+        else p2Anim = 'lunge';
+        cameraFocus = ev.side;
+        const spotlight = getMoveSpotlightDim(ev.moveId, ev.moveType, ev.category);
+        dimState.dim = spotlight.dim;
+        dimState.heavy = spotlight.isHeavy;
+        stageDim = dimState.dim;
+        vfxTrigger = {
+          id: ++vfxCounter,
+          kind: 'move',
+          side: ev.side,
+          moveId: ev.moveId,
+          moveType: ev.moveType,
+          category: ev.category,
+        };
+        if (speed !== 'instant') {
+          pokemonAudio.sfxMoveAttack(ev.category, ev.moveType);
+        }
+        break;
+      }
+
+      case 'DAMAGE': {
+        if (ev.text) nextCaption = ev.text;
+        if (ev.side === 'p1') p1Anim = 'hit';
+        else p2Anim = 'hit';
+        cameraFocus = ev.side;
+        stageShake = Boolean(ev.isCrit || ev.effectiveness === 'super' || dimState.heavy);
+        stageDim = dimState.dim ? { ...dimState.dim, opacity: dimState.dim.opacity * 0.65 } : undefined;
+        dimState.dim = undefined;
+        dimState.heavy = false;
+        vfxTrigger = {
+          id: ++vfxCounter,
+          kind: 'hit',
+          side: ev.side,
+          isCrit: ev.isCrit,
+          effectiveness: ev.effectiveness,
+        };
+        const prevMon = ev.side === 'p1' ? curVisual?.p1Active : curVisual?.p2Active;
+        const deltaPct = prevMon ? Math.max(0, Math.round(prevMon.hpPercent - ev.hpPercent)) : 0;
+        if (deltaPct > 0) pushCallout(runId, ev.side, `-${deltaPct}%`, 'damage', speed);
+        if (ev.isCrit) pushCallout(runId, ev.side, 'CRIT!', 'crit', speed);
+        if (ev.effectiveness === 'super') pushCallout(runId, ev.side, 'SUPER!', 'effective', speed);
+        else if (ev.effectiveness === 'resisted') pushCallout(runId, ev.side, 'RESISTED', 'damage', speed);
+
+        if (speed !== 'instant') {
+          onImpactCallback = () => {
+            if (runId !== battleRunCounter) return;
+            pokemonAudio.sfxHit(ev.effectiveness, ev.isCrit);
+            if (isLive && ev.side === 'p1' && prevMon && prevMon.hpPercent > 20 && ev.hpPercent > 0 && ev.hpPercent <= 20) {
+              pokemonAudio.sfxLowHpWarning();
+            }
+          };
+        }
+        break;
+      }
+
+      case 'HEAL': {
+        if (ev.text) nextCaption = ev.text;
+        vfxTrigger = { id: ++vfxCounter, kind: 'heal', side: ev.side };
+        const prevMon = ev.side === 'p1' ? curVisual?.p1Active : curVisual?.p2Active;
+        const deltaPct = prevMon ? Math.max(0, Math.round(ev.hpPercent - prevMon.hpPercent)) : 0;
+        if (deltaPct > 0) pushCallout(runId, ev.side, `+${deltaPct}%`, 'heal', speed);
+        if (speed !== 'instant') pokemonAudio.sfxHeal();
+        break;
+      }
+
+      case 'STATUS':
+        nextCaption = ev.text;
+        vfxTrigger = { id: ++vfxCounter, kind: 'status', side: ev.side, status: ev.status };
+        pushCallout(runId, ev.side, ev.status.toUpperCase(), 'status', speed);
+        if (speed !== 'instant') pokemonAudio.sfxStatus(ev.status);
+        break;
+
+      case 'CURE_STATUS':
+        nextCaption = ev.text;
+        break;
+
+      case 'BOOST': {
+        nextCaption = ev.text;
+        vfxTrigger = { id: ++vfxCounter, kind: 'boost', side: ev.side, isUnboost: ev.isUnboost };
+        const label = STAT_LABEL[ev.stat] || ev.stat;
+        const sign = ev.amount > 0 ? `+${ev.amount}` : `${ev.amount}`;
+        pushCallout(runId, ev.side, `${sign} ${label}`, ev.isUnboost ? 'unboost' : 'boost', speed);
+        if (speed !== 'instant') pokemonAudio.sfxBoost(ev.isUnboost);
+        break;
+      }
+
+      case 'CLEAR_BOOSTS':
+      case 'FORM_CHANGE':
+      case 'SIDE_CONDITION':
+      case 'FIELD_EFFECT':
+      case 'VOLATILE':
+      case 'ABILITY':
+      case 'ITEM':
+        nextCaption = ev.text;
+        break;
+
+      case 'WEATHER':
+        if (!ev.upkeep) {
+          nextCaption = ev.text;
+          if (speed !== 'instant') pokemonAudio.sfxWeather(ev.weather);
+        }
+        break;
+
+      case 'FAINT': {
+        nextCaption = ev.text;
+        if (ev.side === 'p1') p1Anim = 'faint';
+        else p2Anim = 'faint';
+        const faintMon = ev.side === 'p1' ? curVisual?.p1Active : curVisual?.p2Active;
+        if (speed !== 'instant' && faintMon) {
+          pokemonAudio.playCry(faintMon.species, faintMon.num, true);
+        }
+        break;
+      }
+
+      case 'MESSAGE':
+        nextCaption = ev.text;
+        break;
+
+      case 'WIN':
+        nextCaption = ev.text;
+        if (speed !== 'instant') {
+          pokemonAudio.sfxVictory(ev.winner === 'p1');
+        }
+        if (isLive && get().winner === null) {
+          finalizeBattleOutcome(ev.winner, nextVisual?.turn ?? 1);
+        }
+        break;
+    }
+
+    const logEntry = getEventLogEntry(ev);
+
+    set((prev) => ({
+      visualState: nextVisual,
+      activeVfx: vfxTrigger ?? prev.activeVfx,
+      battleLog: logEntry ? appendLog(prev.battleLog, nextVisual?.turn ?? 0, logEntry.text, logEntry.tone) : prev.battleLog,
+      stageEffect: {
+        p1Anim,
+        p2Anim,
+        stageShake,
+        cameraFocus,
+        caption: nextCaption,
+        stageDim,
+      },
+    }));
+
+    let impactFired = false;
+    const fireImpactOnce = () => {
+      if (impactFired) return;
+      impactFired = true;
+      onImpactCallback?.();
+    };
+
+    if (speed !== 'instant' && stageAnimator && ANIMATED_EVENT_TYPES.has(ev.type)) {
+      const capMs = speed === 'fast' ? 800 : 1400;
+      await Promise.race([
+        stageAnimator(ev, vfxTrigger, speed, fireImpactOnce).catch(() => undefined),
+        sleep(capMs),
+      ]);
+      fireImpactOnce();
+      if (extraDelayScale > 1) {
+        await sleep(Math.round(getDelayForEvent(ev, speed) * (extraDelayScale - 1)));
+      }
+    } else {
+      fireImpactOnce();
+      await sleep(Math.round(getDelayForEvent(ev, speed) * extraDelayScale));
+    }
+  }
+
   async function playEventsAndContinue(runId: number, events: AnimationEvent[]) {
     if (runId !== battleRunCounter || !activeSession) return;
 
-    set({ phase: 'animating' });
-    let activeMoveDim: StageDimState | undefined;
-    let activeMoveHeavy = false;
+    const capturedInitial =
+      get().initialReplayVisual === null
+        ? buildInitialReplayVisual(
+            activeSession.getPlayerTeam(),
+            activeSession.getOpponentIntel(),
+            activeSession.teamPreviewEnabled
+          )
+        : null;
+
+    set((prev) => ({
+      phase: 'animating',
+      recordedEvents: events.length > 0 ? [...prev.recordedEvents, ...events] : prev.recordedEvents,
+      initialReplayVisual: prev.initialReplayVisual ?? capturedInitial,
+    }));
+
+    const dimState: { dim?: StageDimState; heavy: boolean } = { heavy: false };
 
     for (const ev of events) {
       if (runId !== battleRunCounter || !activeSession) return;
-      const speed = get().speed;
-      const curVisual = get().visualState;
-      const nextVisual = curVisual ? applyEventToVisual(curVisual, ev) : curVisual;
-
-      let nextCaption = get().stageEffect.caption;
-      let p1Anim: SpriteAnimState = 'idle';
-      let p2Anim: SpriteAnimState = 'idle';
-      let stageShake = false;
-      let cameraFocus: 'neutral' | 'p1' | 'p2' = 'neutral';
-      let stageDim: StageDimState | undefined;
-      let vfxTrigger: ActiveVfxTrigger | null = null;
-      let onImpactCallback: (() => void) | undefined;
-      let logTone: LogTone = 'info';
-      let logText = '';
-
-      switch (ev.type) {
-        case 'TURN':
-          activeMoveDim = undefined;
-          activeMoveHeavy = false;
-          logTone = 'turn';
-          logText = `Turn ${ev.turn}`;
-          nextCaption = `Turn ${ev.turn}`;
-          break;
-
-        case 'SWITCH':
-          activeMoveDim = undefined;
-          activeMoveHeavy = false;
-          logTone = 'info';
-          logText = ev.text;
-          nextCaption = ev.text;
-          if (ev.side === 'p1') p1Anim = 'sendout';
-          else p2Anim = 'sendout';
-          cameraFocus = ev.side;
-          vfxTrigger = { id: ++vfxCounter, kind: 'switch', side: ev.side };
-          if (speed !== 'instant') {
-            pokemonAudio.sfxBallThrow();
-            setTimeout(() => {
-              if (runId === battleRunCounter) pokemonAudio.playCry(ev.species, ev.num, false);
-            }, speed === 'fast' ? 60 : 120);
-          }
-          break;
-
-        case 'MOVE': {
-          logTone = 'move';
-          logText = ev.text;
-          nextCaption = ev.text;
-          if (ev.side === 'p1') p1Anim = 'lunge';
-          else p2Anim = 'lunge';
-          cameraFocus = ev.side;
-          const spotlight = getMoveSpotlightDim(ev.moveId, ev.moveType, ev.category);
-          activeMoveDim = spotlight.dim;
-          activeMoveHeavy = spotlight.isHeavy;
-          stageDim = activeMoveDim;
-          vfxTrigger = {
-            id: ++vfxCounter,
-            kind: 'move',
-            side: ev.side,
-            moveId: ev.moveId,
-            moveType: ev.moveType,
-            category: ev.category,
-          };
-          if (speed !== 'instant') {
-            pokemonAudio.sfxMoveAttack(ev.category, ev.moveType);
-          }
-          break;
-        }
-
-        case 'DAMAGE': {
-          logTone = 'info';
-          logText = ev.text || '';
-          if (ev.text) nextCaption = ev.text;
-          if (ev.side === 'p1') p1Anim = 'hit';
-          else p2Anim = 'hit';
-          cameraFocus = ev.side;
-          stageShake = Boolean(ev.isCrit || ev.effectiveness === 'super' || activeMoveHeavy);
-          // Carry softer spotlight fade through impact, then clear
-          stageDim = activeMoveDim ? { ...activeMoveDim, opacity: activeMoveDim.opacity * 0.65 } : undefined;
-          activeMoveDim = undefined;
-          activeMoveHeavy = false;
-          vfxTrigger = {
-            id: ++vfxCounter,
-            kind: 'hit',
-            side: ev.side,
-            isCrit: ev.isCrit,
-            effectiveness: ev.effectiveness,
-          };
-          const prevMon = ev.side === 'p1' ? curVisual?.p1Active : curVisual?.p2Active;
-          const deltaPct = prevMon ? Math.max(0, Math.round(prevMon.hpPercent - ev.hpPercent)) : 0;
-          if (deltaPct > 0) pushCallout(runId, ev.side, `-${deltaPct}%`, 'damage');
-          if (ev.isCrit) pushCallout(runId, ev.side, 'CRIT!', 'crit');
-          if (ev.effectiveness === 'super') pushCallout(runId, ev.side, 'SUPER!', 'effective');
-          else if (ev.effectiveness === 'resisted') pushCallout(runId, ev.side, 'RESISTED', 'damage');
-
-          let playImpactSfx = () => {};
-          if (speed !== 'instant') {
-            playImpactSfx = () => {
-              if (runId !== battleRunCounter) return;
-              pokemonAudio.sfxHit(ev.effectiveness, ev.isCrit);
-              if (ev.side === 'p1' && prevMon && prevMon.hpPercent > 20 && ev.hpPercent > 0 && ev.hpPercent <= 20) {
-                pokemonAudio.sfxLowHpWarning();
-              }
-            };
-          }
-          onImpactCallback = playImpactSfx;
-          break;
-        }
-
-        case 'HEAL': {
-          logTone = 'heal';
-          logText = ev.text || '';
-          if (ev.text) nextCaption = ev.text;
-          vfxTrigger = { id: ++vfxCounter, kind: 'heal', side: ev.side };
-          const prevMon = ev.side === 'p1' ? curVisual?.p1Active : curVisual?.p2Active;
-          const deltaPct = prevMon ? Math.max(0, Math.round(ev.hpPercent - prevMon.hpPercent)) : 0;
-          if (deltaPct > 0) pushCallout(runId, ev.side, `+${deltaPct}%`, 'heal');
-          if (speed !== 'instant') pokemonAudio.sfxHeal();
-          break;
-        }
-
-        case 'STATUS':
-          logTone = 'status';
-          logText = ev.text;
-          nextCaption = ev.text;
-          vfxTrigger = { id: ++vfxCounter, kind: 'status', side: ev.side, status: ev.status };
-          pushCallout(runId, ev.side, ev.status.toUpperCase(), 'status');
-          if (speed !== 'instant') pokemonAudio.sfxStatus(ev.status);
-          break;
-
-        case 'CURE_STATUS':
-          logTone = 'heal';
-          logText = ev.text;
-          nextCaption = ev.text;
-          break;
-
-        case 'BOOST': {
-          logTone = ev.isUnboost ? 'warning' : 'effective';
-          logText = ev.text;
-          nextCaption = ev.text;
-          vfxTrigger = { id: ++vfxCounter, kind: 'boost', side: ev.side, isUnboost: ev.isUnboost };
-          const label = STAT_LABEL[ev.stat] || ev.stat;
-          const sign = ev.amount > 0 ? `+${ev.amount}` : `${ev.amount}`;
-          pushCallout(runId, ev.side, `${sign} ${label}`, ev.isUnboost ? 'unboost' : 'boost');
-          if (speed !== 'instant') pokemonAudio.sfxBoost(ev.isUnboost);
-          break;
-        }
-
-        case 'CLEAR_BOOSTS':
-        case 'FORM_CHANGE':
-        case 'SIDE_CONDITION':
-        case 'FIELD_EFFECT':
-        case 'VOLATILE':
-        case 'ABILITY':
-        case 'ITEM':
-          logTone = 'info';
-          logText = ev.text;
-          nextCaption = ev.text;
-          break;
-
-        case 'WEATHER':
-          logTone = 'info';
-          logText = ev.text;
-          if (!ev.upkeep) {
-            nextCaption = ev.text;
-            if (speed !== 'instant') pokemonAudio.sfxWeather(ev.weather);
-          }
-          break;
-
-        case 'FAINT': {
-          logTone = 'warning';
-          logText = ev.text;
-          nextCaption = ev.text;
-          if (ev.side === 'p1') p1Anim = 'faint';
-          else p2Anim = 'faint';
-          const faintMon = ev.side === 'p1' ? curVisual?.p1Active : curVisual?.p2Active;
-          if (speed !== 'instant' && faintMon) {
-            pokemonAudio.playCry(faintMon.species, faintMon.num, true);
-          }
-          break;
-        }
-
-        case 'MESSAGE':
-          logTone = ev.tone;
-          logText = ev.text;
-          nextCaption = ev.text;
-          break;
-
-        case 'WIN':
-          logTone = 'win';
-          logText = ev.text;
-          nextCaption = ev.text;
-          if (speed !== 'instant') {
-            pokemonAudio.sfxVictory(ev.winner === 'p1');
-          }
-          if (get().winner === null) {
-            finalizeBattleOutcome(ev.winner, nextVisual?.turn ?? 1);
-          }
-          break;
-      }
-
-      set((prev) => ({
-        visualState: nextVisual,
-        activeVfx: vfxTrigger ?? prev.activeVfx,
-        battleLog: logText ? appendLog(prev.battleLog, nextVisual?.turn ?? 0, logText, logTone) : prev.battleLog,
-        stageEffect: {
-          p1Anim,
-          p2Anim,
-          stageShake,
-          cameraFocus,
-          caption: nextCaption,
-          stageDim,
-        },
-      }));
-
-      let impactFired = false;
-      const fireImpactOnce = () => {
-        if (impactFired) return;
-        impactFired = true;
-        onImpactCallback?.();
-      };
-
-      if (speed !== 'instant' && stageAnimator && ANIMATED_EVENT_TYPES.has(ev.type)) {
-        const capMs = speed === 'fast' ? 800 : 1400;
-        await Promise.race([
-          stageAnimator(ev, vfxTrigger, speed, fireImpactOnce).catch(() => undefined),
-          sleep(capMs),
-        ]);
-        fireImpactOnce();
-      } else {
-        fireImpactOnce();
-        await sleep(getDelayForEvent(ev, speed));
-      }
+      await executeVisualEventStep({
+        runId,
+        ev,
+        speed: get().speed,
+        isLive: true,
+        dimState,
+      });
     }
 
     if (runId !== battleRunCounter || !activeSession) return;
@@ -765,6 +637,48 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     });
   }
 
+  async function runReplayLoop(rId: number) {
+    const dimState: { dim?: StageDimState; heavy: boolean } = { heavy: false };
+    while (rId === replayRunCounter) {
+      const state = get();
+      if (!state.replay.active || !state.replay.playing) return;
+      const idx = state.replay.eventIndex;
+      if (idx >= state.recordedEvents.length) {
+        set((prev) => ({
+          replay: { ...prev.replay, playing: false },
+          stageEffect: {
+            ...prev.stageEffect,
+            p1Anim: 'idle',
+            p2Anim: 'idle',
+            stageShake: false,
+            cameraFocus: 'neutral',
+            stageDim: undefined,
+          },
+        }));
+        return;
+      }
+
+      const ev = state.recordedEvents[idx];
+      const mult = state.replay.speedMultiplier;
+      const effSpeed: PlaybackSpeed = mult >= 2 ? 'fast' : 'normal';
+      const extraDelayScale = mult < 1 ? 1.65 : 1;
+
+      await executeVisualEventStep({
+        runId: battleRunCounter,
+        ev,
+        speed: effSpeed,
+        isLive: false,
+        dimState,
+        extraDelayScale,
+      });
+
+      if (rId !== replayRunCounter) return;
+      set((prev) => ({
+        replay: { ...prev.replay, eventIndex: idx + 1 },
+      }));
+    }
+  }
+
   async function launchMatchup(
     runId: number,
     matchup: GeneratedMatchup,
@@ -772,6 +686,10 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     options?: { fixedArena?: BattleArenaId; isDailyRun?: boolean }
   ) {
     if (runId !== battleRunCounter) return;
+    replayRunCounter++;
+    savedPostMatchSnapshot = null;
+    savedPostMatchLog = [];
+    savedPostMatchCaption = '';
     const { teamPreviewEnabled, difficulty } = get();
     const chosenArena = options?.fixedArena ?? getDefaultArenaForDifficulty(difficulty);
 
@@ -798,6 +716,9 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
       winner: null,
       aiThinking: false,
       battleLog: [],
+      recordedEvents: [],
+      initialReplayVisual: null,
+      replay: { active: false, playing: false, eventIndex: 0, speedMultiplier: 1 },
       activeVfx: null,
       callouts: [],
       playerTeam: activeSession.getPlayerTeam(),
@@ -851,6 +772,14 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     winner: null,
     rawLogText: '',
     currentTrackTitle: null,
+    recordedEvents: [],
+    initialReplayVisual: null,
+    replay: {
+      active: false,
+      playing: false,
+      eventIndex: 0,
+      speedMultiplier: 1,
+    },
 
     setDifficulty: (d) => set({ difficulty: d }),
     setSpeed: (s) => set({ speed: s }),
@@ -1002,14 +931,17 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     forfeitBattle: () => {
       if (!activeSession || activeSession.isEnded()) return;
       battleRunCounter++;
+      replayRunCounter++;
       activeSession.battle.lose('p1');
       pokemonAudio.sfxVictory(false);
+      const forfeitEvent: AnimationEvent = { type: 'WIN', winner: 'p2', text: 'You forfeited the battle.' };
       if (get().winner === null) {
         finalizeBattleOutcome('p2', get().visualState?.turn ?? 1);
       }
       set((prev) => ({
         phase: 'ended',
         aiThinking: false,
+        recordedEvents: [...prev.recordedEvents, forfeitEvent],
         battleLog: appendLog(prev.battleLog, prev.visualState?.turn ?? 0, 'You forfeited the battle.', 'win'),
         stageEffect: { ...prev.stageEffect, caption: 'You forfeited the battle.' },
         rawLogText: activeSession?.getRawLogText() || prev.rawLogText,
@@ -1018,6 +950,10 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
 
     returnToSetup: () => {
       battleRunCounter++;
+      replayRunCounter++;
+      savedPostMatchSnapshot = null;
+      savedPostMatchLog = [];
+      savedPostMatchCaption = '';
       activeSession = null;
       pokemonAudio.stopBGM(true);
       set((prev) => ({
@@ -1026,11 +962,127 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
         aiThinking: false,
         visualState: null,
         callouts: [],
+        recordedEvents: [],
+        initialReplayVisual: null,
+        replay: { active: false, playing: false, eventIndex: 0, speedMultiplier: 1 },
         isDailyRun: false,
         lastDailyResult: null,
         currentTrackTitle: null,
         battleMode: prev.battleMode === 'daily' ? 'random' : prev.battleMode,
       }));
+    },
+
+    startReplay: () => {
+      const state = get();
+      if (state.phase !== 'ended' || !state.initialReplayVisual || state.recordedEvents.length === 0) return;
+      replayRunCounter++;
+      savedPostMatchSnapshot = state.visualState;
+      savedPostMatchLog = state.battleLog;
+      savedPostMatchCaption = state.stageEffect.caption;
+
+      const rId = replayRunCounter;
+      const startState = reconstructReplayStateAt(state.initialReplayVisual, state.recordedEvents, 0);
+      set((prev) => ({
+        visualState: startState.visualState,
+        battleLog: startState.battleLog,
+        callouts: [],
+        stageEffect: { ...DEFAULT_STAGE_EFFECT, caption: startState.caption },
+        replay: { ...prev.replay, active: true, playing: true, eventIndex: 0 },
+      }));
+      void runReplayLoop(rId);
+    },
+
+    pauseReplay: () => {
+      if (!get().replay.active) return;
+      replayRunCounter++;
+      set((prev) => ({
+        replay: { ...prev.replay, playing: false },
+        stageEffect: {
+          ...prev.stageEffect,
+          p1Anim: 'idle',
+          p2Anim: 'idle',
+          stageShake: false,
+          cameraFocus: 'neutral',
+          stageDim: undefined,
+        },
+      }));
+    },
+
+    resumeReplay: () => {
+      const state = get();
+      if (!state.replay.active || state.recordedEvents.length === 0) return;
+      replayRunCounter++;
+      const rId = replayRunCounter;
+
+      if (state.replay.eventIndex >= state.recordedEvents.length && state.initialReplayVisual) {
+        const startState = reconstructReplayStateAt(state.initialReplayVisual, state.recordedEvents, 0);
+        set((prev) => ({
+          visualState: startState.visualState,
+          battleLog: startState.battleLog,
+          callouts: [],
+          stageEffect: { ...DEFAULT_STAGE_EFFECT, caption: startState.caption },
+          replay: { ...prev.replay, playing: true, eventIndex: 0 },
+        }));
+      } else {
+        set((prev) => ({
+          replay: { ...prev.replay, playing: true },
+        }));
+      }
+      void runReplayLoop(rId);
+    },
+
+    seekReplayToEvent: (index) => {
+      const state = get();
+      if (!state.replay.active || !state.initialReplayVisual) return;
+      replayRunCounter++;
+      const clamped = Math.max(0, Math.min(state.recordedEvents.length, Math.floor(index)));
+      const reconstructed = reconstructReplayStateAt(state.initialReplayVisual, state.recordedEvents, clamped);
+      set((prev) => ({
+        visualState: reconstructed.visualState,
+        battleLog: reconstructed.battleLog,
+        callouts: [],
+        stageEffect: { ...DEFAULT_STAGE_EFFECT, caption: reconstructed.caption },
+        replay: { ...prev.replay, playing: false, eventIndex: clamped },
+      }));
+    },
+
+    seekReplayToTurn: (turn) => {
+      const state = get();
+      if (!state.replay.active) return;
+      const markers = computeReplayTurnMarkers(state.recordedEvents);
+      const match = markers.find((m) => m.turn === turn);
+      if (match) {
+        const targetIndex = match.turn > 0 ? match.eventIndex + 1 : match.eventIndex;
+        get().seekReplayToEvent(targetIndex);
+      }
+    },
+
+    stepReplayEvent: (delta) => {
+      const state = get();
+      if (!state.replay.active) return;
+      get().seekReplayToEvent(state.replay.eventIndex + delta);
+    },
+
+    setReplaySpeed: (mult) => {
+      set((prev) => ({
+        replay: { ...prev.replay, speedMultiplier: mult },
+      }));
+    },
+
+    exitReplay: () => {
+      const state = get();
+      if (!state.replay.active) return;
+      replayRunCounter++;
+      set((prev) => ({
+        visualState: savedPostMatchSnapshot ?? prev.visualState,
+        battleLog: savedPostMatchLog.length > 0 ? savedPostMatchLog : prev.battleLog,
+        callouts: [],
+        replay: { ...prev.replay, active: false, playing: false, eventIndex: 0 },
+        stageEffect: { ...DEFAULT_STAGE_EFFECT, caption: savedPostMatchCaption || prev.stageEffect.caption },
+      }));
+      savedPostMatchSnapshot = null;
+      savedPostMatchLog = [];
+      savedPostMatchCaption = '';
     },
   };
 });

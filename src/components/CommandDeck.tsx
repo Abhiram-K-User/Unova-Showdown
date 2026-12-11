@@ -5,6 +5,7 @@ import { pokemonAudio } from '../audio/PokemonAudioEngine';
 import { estimateGen5Damage } from '../engine/DamageCalc';
 import { getTypeEffectiveness, TYPE_COLORS } from '../engine/Gen5Data';
 import { getIconSpriteUrl } from '../graphics/SpriteResolver';
+import { computeReplayTurnMarkers, type ReplaySpeedMultiplier } from '../store/replayUtils';
 import { useBattleStore } from '../store/useBattleStore';
 
 function formatEffBadge(eff: number): { label: string; cls: string } | null {
@@ -121,25 +122,56 @@ export function PartyPanel({ variant = 'horizontal' }: { variant?: 'vertical' | 
 }
 
 export function CommandDeck() {
-  const { phase, speed, choiceState, playerTeam, opponentIntel, visualState, stageEffect, aiThinking, submitPlayerAction } =
-    useBattleStore(
-      useShallow((s) => ({
-        phase: s.phase,
-        speed: s.speed,
-        choiceState: s.choiceState,
-        playerTeam: s.playerTeam,
-        opponentIntel: s.opponentIntel,
-        visualState: s.visualState,
-        stageEffect: s.stageEffect,
-        aiThinking: s.aiThinking,
-        submitPlayerAction: s.submitPlayerAction,
-      }))
-    );
-  const canInteract = phase === 'waiting_player' || phase === 'force_switch';
+  const {
+    phase,
+    speed,
+    choiceState,
+    playerTeam,
+    opponentIntel,
+    visualState,
+    stageEffect,
+    aiThinking,
+    replay,
+    recordedEvents,
+    submitPlayerAction,
+    pauseReplay,
+    resumeReplay,
+    seekReplayToEvent,
+    seekReplayToTurn,
+    stepReplayEvent,
+    setReplaySpeed,
+    exitReplay,
+  } = useBattleStore(
+    useShallow((s) => ({
+      phase: s.phase,
+      speed: s.speed,
+      choiceState: s.choiceState,
+      playerTeam: s.playerTeam,
+      opponentIntel: s.opponentIntel,
+      visualState: s.visualState,
+      stageEffect: s.stageEffect,
+      aiThinking: s.aiThinking,
+      replay: s.replay,
+      recordedEvents: s.recordedEvents,
+      submitPlayerAction: s.submitPlayerAction,
+      pauseReplay: s.pauseReplay,
+      resumeReplay: s.resumeReplay,
+      seekReplayToEvent: s.seekReplayToEvent,
+      seekReplayToTurn: s.seekReplayToTurn,
+      stepReplayEvent: s.stepReplayEvent,
+      setReplaySpeed: s.setReplaySpeed,
+      exitReplay: s.exitReplay,
+    }))
+  );
+  const canInteract = !replay.active && (phase === 'waiting_player' || phase === 'force_switch');
   const oppTypes = visualState?.p2Active?.types;
 
   const activePlayer = useMemo(() => playerTeam.find((p) => p.active) ?? null, [playerTeam]);
   const activeOpponent = useMemo(() => opponentIntel.find((o) => o.active) ?? null, [opponentIntel]);
+
+  const turnMarkers = useMemo(() => computeReplayTurnMarkers(recordedEvents), [recordedEvents]);
+  const maxTurn = turnMarkers[turnMarkers.length - 1]?.turn ?? 0;
+  const currentTurn = visualState?.turn ?? 0;
 
   const [mobileTab, setMobileTab] = useState<'fight' | 'party'>('fight');
   const effectiveMobileTab = choiceState.mustSwitch ? 'party' : mobileTab;
@@ -191,7 +223,7 @@ export function CommandDeck() {
   const displayedCaption = caption.slice(0, revealedCount);
   const isTyping = !instantReveal && revealedCount < caption.length;
 
-  // Keyboard shortcuts: Space/Enter skips dialogue reveal; 1-4 moves, Shift+1-6 (or 1-6 forced) switches
+  // Keyboard shortcuts: Replay navigation or Move/Switch hotkeys
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -199,6 +231,41 @@ export function CommandDeck() {
         return;
       }
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+      if (replay.active) {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (replay.playing) pauseReplay();
+          else resumeReplay();
+          return;
+        }
+        if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          seekReplayToTurn(Math.max(0, currentTurn - 1));
+          return;
+        }
+        if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          seekReplayToTurn(Math.min(maxTurn, currentTurn + 1));
+          return;
+        }
+        if (e.code === 'Home') {
+          e.preventDefault();
+          seekReplayToEvent(0);
+          return;
+        }
+        if (e.code === 'End') {
+          e.preventDefault();
+          seekReplayToEvent(recordedEvents.length);
+          return;
+        }
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          exitReplay();
+          return;
+        }
+        return;
+      }
 
       if (e.code === 'Space' || e.code === 'Enter') {
         completeTypewriter();
@@ -229,7 +296,22 @@ export function CommandDeck() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canInteract, choiceState, completeTypewriter, submitPlayerAction]);
+  }, [
+    canInteract,
+    choiceState,
+    completeTypewriter,
+    currentTurn,
+    exitReplay,
+    maxTurn,
+    pauseReplay,
+    recordedEvents.length,
+    replay.active,
+    replay.playing,
+    resumeReplay,
+    seekReplayToEvent,
+    seekReplayToTurn,
+    submitPlayerAction,
+  ]);
 
   const moveEstimates = useMemo(() => {
     const field = visualState?.field;
@@ -293,40 +375,47 @@ export function CommandDeck() {
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {/* Compact Mobile Fight / Pokémon Tabs (< 1024px only) */}
-            <div role="group" aria-label="Command mode" className="lg:hidden inline-flex rounded-md border border-[#263045] bg-[#0B0F17] p-0.5">
-              <button
-                type="button"
-                disabled={choiceState.mustSwitch}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMobileTab('fight');
-                }}
-                className={`rounded px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
-                  effectiveMobileTab === 'fight' ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8]'
-                } ${choiceState.mustSwitch ? 'opacity-40 cursor-not-allowed' : ''}`}
-              >
-                Fight
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMobileTab('party');
-                }}
-                className={`rounded px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
-                  effectiveMobileTab === 'party' ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8]'
-                }`}
-              >
-                Pokémon
-              </button>
-            </div>
-            {choiceState.trapped && (
+            {/* Compact Mobile Fight / Pokémon Tabs (< 1024px only, hidden during replay) */}
+            {!replay.active && (
+              <div role="group" aria-label="Command mode" className="lg:hidden inline-flex rounded-md border border-[#263045] bg-[#0B0F17] p-0.5">
+                <button
+                  type="button"
+                  disabled={choiceState.mustSwitch}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMobileTab('fight');
+                  }}
+                  className={`rounded px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                    effectiveMobileTab === 'fight' ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8]'
+                  } ${choiceState.mustSwitch ? 'opacity-40 cursor-not-allowed' : ''}`}
+                >
+                  Fight
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMobileTab('party');
+                  }}
+                  className={`rounded px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                    effectiveMobileTab === 'party' ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8]'
+                  }`}
+                >
+                  Pokémon
+                </button>
+              </div>
+            )}
+            {replay.active && (
+              <span className="rounded border border-[#3B82F6]/50 bg-[#3B82F6]/15 px-2 py-0.5 text-xs font-semibold text-[#60A5FA] tabular-nums">
+                Turn {currentTurn}/{maxTurn}
+              </span>
+            )}
+            {!replay.active && choiceState.trapped && (
               <span className="rounded border border-[#EF4444]/50 bg-[#EF4444]/10 px-2 py-0.5 text-xs font-semibold text-[#FCA5A5]">
                 Trapped
               </span>
             )}
-            {aiThinking && (
+            {!replay.active && aiThinking && (
               <span className="rounded border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-2 py-0.5 text-xs font-semibold text-[#60A5FA]">
                 AI thinking...
               </span>
@@ -334,8 +423,112 @@ export function CommandDeck() {
           </div>
         </div>
 
-        {/* 2×2 Attack Move Grid (hidden on < 1024px when Pokémon tab is selected) */}
-        <div className={effectiveMobileTab === 'party' ? 'hidden lg:block' : 'block'}>
+        {replay.active ? (
+          /* Showdown-Style Replay Playback Controls */
+          <div className="p-3 space-y-2.5 bg-[#131A26]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => seekReplayToEvent(0)}
+                  title="Jump to start (Home)"
+                  className="ds-btn ds-btn-secondary ds-focus-ring px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  |◀
+                </button>
+                <button
+                  type="button"
+                  onClick={() => seekReplayToTurn(Math.max(0, currentTurn - 1))}
+                  title="Previous turn (Left Arrow)"
+                  className="ds-btn ds-btn-secondary ds-focus-ring px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  ◀ Turn
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (replay.playing ? pauseReplay() : resumeReplay())}
+                  title="Play / Pause (Space)"
+                  className="ds-btn ds-btn-primary ds-focus-ring px-4 py-1.5 text-xs font-semibold cursor-pointer min-w-[76px]"
+                >
+                  {replay.playing ? 'Pause' : replay.eventIndex >= recordedEvents.length ? 'Replay' : 'Play'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepReplayEvent(1)}
+                  title="Step next event"
+                  className="ds-btn ds-btn-secondary ds-focus-ring px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  Step
+                </button>
+                <button
+                  type="button"
+                  onClick={() => seekReplayToTurn(Math.min(maxTurn, currentTurn + 1))}
+                  title="Next turn (Right Arrow)"
+                  className="ds-btn ds-btn-secondary ds-focus-ring px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  Turn ▶
+                </button>
+                <button
+                  type="button"
+                  onClick={() => seekReplayToEvent(recordedEvents.length)}
+                  title="Skip to end (End)"
+                  className="ds-btn ds-btn-secondary ds-focus-ring px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  ▶|
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Replay playback speed"
+                  className="inline-flex rounded-lg border border-[#263045] bg-[#0B0F17] p-0.5"
+                >
+                  {([0.5, 1, 2] as ReplaySpeedMultiplier[]).map((mult) => (
+                    <button
+                      key={mult}
+                      type="button"
+                      aria-pressed={replay.speedMultiplier === mult}
+                      onClick={() => setReplaySpeed(mult)}
+                      className={`ds-focus-ring rounded-md px-2 py-1 text-xs font-semibold cursor-pointer tabular-nums ${
+                        replay.speedMultiplier === mult
+                          ? 'bg-[#3B82F6] text-white'
+                          : 'text-[#8A94A8] hover:text-[#E6EAF2]'
+                      }`}
+                    >
+                      {mult}×
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={exitReplay}
+                  title="Exit replay (Esc)"
+                  className="ds-btn ds-btn-danger ds-focus-ring px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  Exit Replay
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-[#8A94A8] tabular-nums shrink-0">
+                Event {replay.eventIndex}/{recordedEvents.length}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={recordedEvents.length}
+                value={replay.eventIndex}
+                onChange={(e) => seekReplayToEvent(Number(e.target.value))}
+                aria-label="Replay progress scrubber"
+                className="min-w-0 flex-1 accent-[#3B82F6] cursor-pointer"
+              />
+            </div>
+          </div>
+        ) : (
+          /* 2×2 Attack Move Grid (hidden on < 1024px when Pokémon tab is selected) */
+          <div className={effectiveMobileTab === 'party' ? 'hidden lg:block' : 'block'}>
           {!choiceState.mustSwitch ? (
             <div className="grid grid-cols-2 gap-2 p-2">
               {choiceState.moves.map((m, idx) => {
@@ -403,6 +596,7 @@ export function CommandDeck() {
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Horizontal Party Strip: always shown on 1024-1279px, or on < 1024px when Pokémon tab is active */}
