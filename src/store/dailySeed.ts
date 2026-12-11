@@ -207,7 +207,7 @@ export function formatDailyShareText(record: DailyRunRecord, dailyStreak: number
   const statusLine = record.outcome === 'p1' ? '🏆 VICTORY' : '❌ DEFEAT';
 
   return [
-    `UNOVA SHOWDOWN — Daily #${record.challengeNumber} (${record.dateKey})`,
+    `UNOVA SHOWDOWN: Daily #${record.challengeNumber} (${record.dateKey})`,
     `${statusLine} vs ${trainerByDiff[record.difficulty]}`,
     `Score: ${record.score.toLocaleString()} • Turns: ${record.turns} • Alive: ${record.remainingAlive}/${record.totalTeam} (${record.remainingHpPct}% HP)${dailyStreak > 0 ? ` • Streak: ${dailyStreak}🔥` : ''}`,
     `${blocks} | Seed: ${record.seed}`,

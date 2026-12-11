@@ -363,7 +363,7 @@ function buildStaticLayers(arena: BattleArenaId, timeOfDay: ArenaTimeOfDay): Sta
     }
   }
 
-  // LAYER 3 & 4: Fixed World Coordinates — Midground + Structured Calm Perspective Ground
+  // LAYER 3 & 4: Fixed World Coordinates: Midground + Structured Calm Perspective Ground
   if (gmCtx) {
     // Midground soft framing features (kept subtle along edges so center stays open behind sprites)
     if (ambientKind === 'meadow') {

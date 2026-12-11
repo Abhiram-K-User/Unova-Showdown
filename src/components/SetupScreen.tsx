@@ -361,7 +361,7 @@ export function SetupScreen() {
                     Best Rate
                   </div>
                   <div className="mt-1 text-xl font-bold text-[#E6EAF2] tabular-nums">
-                    {bestWinRate !== null ? `${bestWinRate}%` : '—'}
+                    {bestWinRate !== null ? `${bestWinRate}%` : '-'}
                   </div>
                 </div>
                 <div className="ds-well p-4">
@@ -377,7 +377,7 @@ export function SetupScreen() {
 
               {totalBattles === 0 && (
                 <p className="text-xs text-[#8A94A8]">
-                  No battles yet — pick a challenger to start.
+                  No battles yet. Pick a challenger to start.
                 </p>
               )}
             </div>

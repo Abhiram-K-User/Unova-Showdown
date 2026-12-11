@@ -768,7 +768,7 @@ export const MoveVfxCanvas = memo(
         const dstFloorY = Math.round((eff.side === 'p1' ? P2_FOOT.y : P1_FOOT.y) * h);
         const srcFloorY = Math.round((eff.side === 'p1' ? P1_FOOT.y : P2_FOOT.y) * h);
 
-        // BEAT 1: Anticipation (p < 0.24) — 3D back+front inward elemental vortex + glowing muzzle + ground pool
+        // BEAT 1: Anticipation (p < 0.24): 3D back+front inward elemental vortex + glowing muzzle + ground pool
         if (p < 0.24) {
           const ant = easeOutCubic(p / 0.24);
           if (!eff.anticipationSpawned) {

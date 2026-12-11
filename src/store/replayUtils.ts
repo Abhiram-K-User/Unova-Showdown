@@ -378,7 +378,7 @@ export function reconstructReplayStateAt(
   const clamped = Math.max(0, Math.min(events.length, Math.floor(targetIndex)));
   let visual = cloneVisual(initialVisual);
   const battleLog: BattleLogEntry[] = [];
-  let caption = 'Battle Replay — Start';
+  let caption = 'Battle Replay: Start';
 
   for (let i = 0; i < clamped; i++) {
     const ev = events[i];

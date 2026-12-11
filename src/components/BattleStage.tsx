@@ -189,7 +189,7 @@ const HudPlate = memo(function HudPlate({
               intel.revealedMoves.length > 0
                 ? intel.revealedMoves.map((m) => m.name).join(', ')
                 : 'No moves revealed';
-            const titleText = `${intel.species} Lv${intel.level} (${intel.fainted ? 'Fainted' : `${Math.ceil(intel.hpPercent)}%`}) — ${movesText}`;
+            const titleText = `${intel.species} Lv${intel.level} (${intel.fainted ? 'Fainted' : `${Math.ceil(intel.hpPercent)}%`}): ${movesText}`;
             return (
               <div key={idx} className="group relative flex items-center justify-center" title={titleText}>
                 <span className={dotClass} />
@@ -479,7 +479,7 @@ const TeamIconStrip = memo(function TeamIconStrip({
                 : 'No moves revealed';
             const titleText = `${slot.species}${intel ? ` Lv.${intel.level}` : ''} (${
               slot.fainted ? 'Fainted' : `${Math.ceil(hpPct)}% HP`
-            })${movesText !== 'No moves revealed' ? ` — ${movesText}` : ''}`;
+            })${movesText !== 'No moves revealed' ? `: ${movesText}` : ''}`;
 
             return (
               <div

@@ -547,8 +547,8 @@ export function CommandDeck() {
                     type="button"
                     disabled={disabled}
                     onClick={() => void submitPlayerAction(`move ${idx + 1}`)}
-                    title={`${m.name} (${m.type} • ${m.category} • BP ${displayBP || '—'} • Acc ${
-                      m.accuracy === true ? '—' : `${m.accuracy}%`
+                    title={`${m.name} (${m.type} • ${m.category} • BP ${displayBP || '-'} • Acc ${
+                      m.accuracy === true ? '-' : `${m.accuracy}%`
                     })${dmgTooltip}${m.shortDesc ? `\n${m.shortDesc}` : ''}`}
                     style={{ borderTopWidth: '3px', borderTopColor: disabled ? '#263045' : tc.hex }}
                     className={`ds-focus-ring flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
@@ -579,7 +579,7 @@ export function CommandDeck() {
                           {m.type}
                         </span>
                         <span className="text-xs text-[#8A94A8] truncate">
-                          {dmgLabel ?? (m.category === 'Status' ? 'Status' : `BP ${displayBP || '—'}`)}
+                          {dmgLabel ?? (m.category === 'Status' ? 'Status' : `BP ${displayBP || '-'}`)}
                         </span>
                       </div>
                       <span className="text-xs font-semibold text-[#E6EAF2] shrink-0 tabular-nums">

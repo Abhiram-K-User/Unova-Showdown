@@ -21,7 +21,7 @@ A competitive **Generation 5 (Pokémon Black 2 & White 2)** battle simulator bui
 | **Champion Iris** | Master | Champion's Room | 2-ply lookahead search in a dedicated Web Worker (`ai.worker.ts`) |
 
 ### Visuals, Arenas & Audio
-- **8 Procedural 5-Layer Pixel Arenas**: *Route 10 Meadow*, *Pinwheel Forest*, *Battle Subway*, *Chargestone Cavern*, *Desert Resort*, *Castelia City*, *Champion's Room*, and *Dragonspiral Peak* — with **Day / Dusk / Night** outdoor palettes, ambient life, weather tinting, and rain puddle reflections.
+- **8 Procedural 5-Layer Pixel Arenas**: *Route 10 Meadow*, *Pinwheel Forest*, *Battle Subway*, *Chargestone Cavern*, *Desert Resort*, *Castelia City*, *Champion's Room*, and *Dragonspiral Peak*, with **Day / Dusk / Night** outdoor palettes, ambient life, weather tinting, and rain puddle reflections.
 - **Unified Gen 5 Camera & HD-2D Move VFX**: Single-world `Viewport -> Camera -> World` architecture (HUDs stay fixed, ground never slides), paired Back-Plane (`z-8`) + Front-Plane (`z-20`) canvases, procedural pixel-art cel atlas, additive bloom, fractal branching lightning, tapered energy ribbons, anime slash smears, ground shockwaves, and 260-particle bounce physics across all 17 types.
 - **Player & Opponent Team Sprite Rosters**: Live 6v6 Gen 5 pixel Pokémon sprite icons with HP bars, status indicators, fainted states, and opponent hover intel popovers.
 - **Synthesized Web Audio SFX & Battle BGM**: Original procedural Web Audio API sound effects synced to impact frames, PokéAPI Pokémon cries, low-HP warning loop, Master / SFX / BGM volume controls, and 19 randomly shuffled battle soundtracks.
@@ -103,7 +103,7 @@ npm test          # Run Vitest test suite
 This project is a static Vite SPA (`npm run build` outputs to `dist/`):
 1. Import the repository in Vercel.
 2. Framework Preset: **Vite** (Build Command: `npm run build`, Output Directory: `dist`).
-3. Deploy — no server-side environment variables are required.
+3. Deploy (no server-side environment variables are required).
 
 ---
 
