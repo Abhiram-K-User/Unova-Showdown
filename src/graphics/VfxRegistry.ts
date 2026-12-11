@@ -42,7 +42,16 @@ export interface MoveVfxSpec {
     | 'radial'
     | 'aura'
     | 'blades'
-    | 'heal';
+    | 'heal'
+    | 'ribbon'
+    | 'blizzard'
+    | 'cyclone'
+    | 'boulders'
+    | 'rings'
+    | 'wisps'
+    | 'bubbles'
+    | 'metallic'
+    | 'sonic';
   palette: TypeVfxPalette;
   durationMs: number;
   hitStopMs: number;
@@ -88,13 +97,47 @@ const MOVE_VFX_OVERRIDES: Record<string, MoveOverride> = {
   swordsdance: { archetype: 'status', variant: 'blades', durationMs: 520, hitStopMs: 0, shakeIntensity: 0, particleCount: 20 },
   surf: { archetype: 'area', variant: 'wave', durationMs: 560, hitStopMs: 65, shakeIntensity: 4, particleCount: 34 },
 
-  // Common competitive Gen 5 archetype mappings
+  // Common competitive Gen 5 archetype mappings across all 17 types
+  blueflare: { archetype: 'projectile', variant: 'stream', durationMs: 560, hitStopMs: 75, shakeIntensity: 5, particleCount: 36 },
+  fireblast: { archetype: 'projectile', variant: 'stream', durationMs: 540, hitStopMs: 65, shakeIntensity: 4, particleCount: 34 },
+  flareblitz: { archetype: 'contact', variant: 'lunge', durationMs: 500, hitStopMs: 70, shakeIntensity: 4, particleCount: 30 },
+  hydropump: { archetype: 'beam', variant: 'beam', durationMs: 540, hitStopMs: 65, shakeIntensity: 4, particleCount: 32 },
+  scald: { archetype: 'projectile', variant: 'stream', durationMs: 480, hitStopMs: 55, shakeIntensity: 2, particleCount: 28 },
+  boltstrike: { archetype: 'projectile', variant: 'bolt', durationMs: 540, hitStopMs: 75, shakeIntensity: 5, particleCount: 34 },
+  voltswitch: { archetype: 'projectile', variant: 'bolt', durationMs: 420, hitStopMs: 50, shakeIntensity: 2, particleCount: 24 },
   hyperbeam: { archetype: 'beam', variant: 'beam', durationMs: 560, hitStopMs: 75, shakeIntensity: 5, particleCount: 32 },
   solarbeam: { archetype: 'beam', variant: 'beam', durationMs: 560, hitStopMs: 70, shakeIntensity: 4, particleCount: 30 },
   icebeam: { archetype: 'beam', variant: 'beam', durationMs: 500, hitStopMs: 60, shakeIntensity: 2, particleCount: 28 },
-  shadowball: { archetype: 'projectile', variant: 'orb', durationMs: 460, hitStopMs: 60, shakeIntensity: 2, particleCount: 22 },
+  blizzard: { archetype: 'area', variant: 'blizzard', durationMs: 580, hitStopMs: 65, shakeIntensity: 4, particleCount: 36 },
+  iciclecrash: { archetype: 'projectile', variant: 'blizzard', durationMs: 480, hitStopMs: 60, shakeIntensity: 3, particleCount: 28 },
+  leafstorm: { archetype: 'area', variant: 'cyclone', durationMs: 560, hitStopMs: 65, shakeIntensity: 4, particleCount: 34 },
+  energyball: { archetype: 'projectile', variant: 'orb', durationMs: 460, hitStopMs: 55, shakeIntensity: 2, particleCount: 24 },
+  gigadrain: { archetype: 'projectile', variant: 'wisps', durationMs: 480, hitStopMs: 50, shakeIntensity: 2, particleCount: 24 },
+  dracometeor: { archetype: 'projectile', variant: 'ribbon', durationMs: 600, hitStopMs: 75, shakeIntensity: 5, particleCount: 36 },
+  outrage: { archetype: 'contact', variant: 'barrage', durationMs: 540, hitStopMs: 70, shakeIntensity: 4, particleCount: 32 },
+  dragonpulse: { archetype: 'projectile', variant: 'ribbon', durationMs: 500, hitStopMs: 60, shakeIntensity: 3, particleCount: 28 },
+  psychic: { archetype: 'projectile', variant: 'rings', durationMs: 500, hitStopMs: 60, shakeIntensity: 3, particleCount: 24 },
+  psyshock: { archetype: 'projectile', variant: 'rings', durationMs: 460, hitStopMs: 60, shakeIntensity: 3, particleCount: 24 },
+  psystrike: { archetype: 'projectile', variant: 'rings', durationMs: 540, hitStopMs: 70, shakeIntensity: 4, particleCount: 30 },
+  shadowball: { archetype: 'projectile', variant: 'wisps', durationMs: 460, hitStopMs: 60, shakeIntensity: 2, particleCount: 24 },
+  shadowclaw: { archetype: 'contact', variant: 'slash', durationMs: 440, hitStopMs: 60, shakeIntensity: 3, particleCount: 24 },
+  sludgebomb: { archetype: 'projectile', variant: 'bubbles', durationMs: 480, hitStopMs: 55, shakeIntensity: 2, particleCount: 26 },
+  toxic: { archetype: 'status', variant: 'bubbles', durationMs: 460, hitStopMs: 0, shakeIntensity: 0, particleCount: 20 },
+  darkpulse: { archetype: 'projectile', variant: 'rings', durationMs: 480, hitStopMs: 60, shakeIntensity: 3, particleCount: 26 },
+  crunch: { archetype: 'contact', variant: 'slash', durationMs: 440, hitStopMs: 60, shakeIntensity: 3, particleCount: 24 },
+  flashcannon: { archetype: 'beam', variant: 'metallic', durationMs: 500, hitStopMs: 60, shakeIntensity: 3, particleCount: 28 },
+  bulletpunch: { archetype: 'contact', variant: 'metallic', durationMs: 400, hitStopMs: 55, shakeIntensity: 2, particleCount: 24 },
+  stoneedge: { archetype: 'projectile', variant: 'boulders', durationMs: 500, hitStopMs: 70, shakeIntensity: 4, particleCount: 28 },
+  rockslide: { archetype: 'area', variant: 'boulders', durationMs: 540, hitStopMs: 65, shakeIntensity: 4, particleCount: 32 },
+  bugbuzz: { archetype: 'projectile', variant: 'sonic', durationMs: 480, hitStopMs: 60, shakeIntensity: 3, particleCount: 26 },
+  xscissor: { archetype: 'contact', variant: 'slash', durationMs: 440, hitStopMs: 60, shakeIntensity: 3, particleCount: 24 },
+  hurricane: { archetype: 'area', variant: 'cyclone', durationMs: 560, hitStopMs: 70, shakeIntensity: 4, particleCount: 34 },
+  airslash: { archetype: 'projectile', variant: 'cyclone', durationMs: 460, hitStopMs: 55, shakeIntensity: 2, particleCount: 24 },
+  bravebird: { archetype: 'contact', variant: 'lunge', durationMs: 480, hitStopMs: 70, shakeIntensity: 4, particleCount: 28 },
+  focusblast: { archetype: 'projectile', variant: 'orb', durationMs: 540, hitStopMs: 70, shakeIntensity: 4, particleCount: 30 },
+  aurasphere: { archetype: 'projectile', variant: 'orb', durationMs: 460, hitStopMs: 60, shakeIntensity: 2, particleCount: 26 },
   uturn: { archetype: 'contact', variant: 'lunge', durationMs: 420, hitStopMs: 50, shakeIntensity: 2, particleCount: 20 },
-  ironhead: { archetype: 'contact', variant: 'lunge', durationMs: 440, hitStopMs: 60, shakeIntensity: 3, particleCount: 22 },
+  ironhead: { archetype: 'contact', variant: 'metallic', durationMs: 440, hitStopMs: 60, shakeIntensity: 3, particleCount: 22 },
   discharge: { archetype: 'area', variant: 'radial', durationMs: 520, hitStopMs: 65, shakeIntensity: 4, particleCount: 32 },
   heatwave: { archetype: 'area', variant: 'radial', durationMs: 540, hitStopMs: 60, shakeIntensity: 3, particleCount: 32 },
   calmmind: { archetype: 'status', variant: 'aura', durationMs: 480, hitStopMs: 0, shakeIntensity: 0, particleCount: 18 },
@@ -102,9 +145,36 @@ const MOVE_VFX_OVERRIDES: Record<string, MoveOverride> = {
   trick: { archetype: 'status', variant: 'aura', durationMs: 460, hitStopMs: 0, shakeIntensity: 0, particleCount: 18 },
 };
 
-const SLASH_RE = /(slash|claw|cut|blade|sword|scissor|aerialace)/;
-const BEAM_RE = /(beam|cannon|hyper|flare|blast|pulse|cannon)/;
-const AREA_RE = /(quake|surf|discharge|wave|storm|blizzard|eruption|slide|explosion|muddywater)/;
+const SLASH_RE = /(slash|claw|cut|blade|sword|scissor|aerialace|crunch|bite)/;
+const BEAM_RE = /(beam|cannon|hyper|flare|blast|pulse)/;
+const AREA_RE = /(quake|surf|discharge|wave|storm|blizzard|eruption|slide|explosion|muddywater|hurricane)/;
+
+function getTypeSpecialVariant(moveType: string): MoveVfxSpec['variant'] {
+  switch (moveType) {
+    case 'Electric':
+      return 'bolt';
+    case 'Dragon':
+      return 'ribbon';
+    case 'Psychic':
+      return 'rings';
+    case 'Ghost':
+      return 'wisps';
+    case 'Poison':
+      return 'bubbles';
+    case 'Rock':
+      return 'boulders';
+    case 'Flying':
+      return 'cyclone';
+    case 'Bug':
+      return 'sonic';
+    case 'Steel':
+      return 'metallic';
+    case 'Ice':
+      return 'blizzard';
+    default:
+      return 'orb';
+  }
+}
 
 export function resolveMoveVfx(
   moveId = '',
@@ -132,7 +202,7 @@ export function resolveMoveVfx(
     return {
       moveId: cleanId,
       archetype: 'status',
-      variant: 'aura',
+      variant: moveType === 'Poison' ? 'bubbles' : 'aura',
       palette,
       durationMs: 450,
       hitStopMs: 0,
@@ -145,7 +215,18 @@ export function resolveMoveVfx(
     return {
       moveId: cleanId,
       archetype: 'area',
-      variant: moveType === 'Ground' || moveType === 'Rock' ? 'quake' : moveType === 'Water' ? 'wave' : 'radial',
+      variant:
+        moveType === 'Ground'
+          ? 'quake'
+          : moveType === 'Rock'
+            ? 'boulders'
+            : moveType === 'Water'
+              ? 'wave'
+              : moveType === 'Ice'
+                ? 'blizzard'
+                : moveType === 'Flying' || moveType === 'Grass'
+                  ? 'cyclone'
+                  : 'radial',
       palette,
       durationMs: 540,
       hitStopMs: 65,
@@ -158,7 +239,13 @@ export function resolveMoveVfx(
     return {
       moveId: cleanId,
       archetype: 'contact',
-      variant: SLASH_RE.test(cleanId) ? 'slash' : 'lunge',
+      variant: SLASH_RE.test(cleanId)
+        ? 'slash'
+        : moveType === 'Steel'
+          ? 'metallic'
+          : moveType === 'Rock'
+            ? 'boulders'
+            : 'lunge',
       palette,
       durationMs: 440,
       hitStopMs: 60,
@@ -171,7 +258,14 @@ export function resolveMoveVfx(
     return {
       moveId: cleanId,
       archetype: 'beam',
-      variant: 'beam',
+      variant:
+        moveType === 'Steel'
+          ? 'metallic'
+          : moveType === 'Dragon'
+            ? 'ribbon'
+            : moveType === 'Psychic' || moveType === 'Dark'
+              ? 'rings'
+              : 'beam',
       palette,
       durationMs: 500,
       hitStopMs: 60,
@@ -183,7 +277,7 @@ export function resolveMoveVfx(
   return {
     moveId: cleanId,
     archetype: 'projectile',
-    variant: moveType === 'Electric' ? 'bolt' : 'orb',
+    variant: getTypeSpecialVariant(moveType),
     palette,
     durationMs: 460,
     hitStopMs: 55,

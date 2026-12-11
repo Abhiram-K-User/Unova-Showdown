@@ -4,7 +4,19 @@ export type AIDifficulty = 'easy' | 'normal' | 'hard' | 'master';
 
 export type PlaybackSpeed = 'normal' | 'fast' | 'instant';
 
-export type BattleArenaId = 'grassland' | 'cave' | 'city' | 'league' | 'desert' | 'snow';
+export type BattleArenaId =
+  | 'grassland'
+  | 'forest'
+  | 'subway'
+  | 'cave'
+  | 'desert'
+  | 'city'
+  | 'league'
+  | 'snow';
+
+export type ArenaTimeOfDay = 'day' | 'dusk' | 'night';
+
+export type TrainerPortraitStyle = 'full' | 'vs';
 
 export type StatusId = 'brn' | 'par' | 'psn' | 'tox' | 'slp' | 'frz';
 

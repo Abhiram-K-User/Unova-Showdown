@@ -5,9 +5,9 @@ import { TYPE_COLORS } from '../engine/Gen5Data';
 import { ArenaCanvasRenderer } from '../graphics/ArenaCanvasRenderer';
 import { ARENA_CONFIGS } from '../graphics/ArenaConfig';
 import { BattleCameraController } from '../graphics/BattleCameraController';
-import { MoveVfxCanvas, type ActiveVfxTrigger } from '../graphics/MoveVfxCanvas';
+import { MoveVfxCanvas, type MoveVfxHandle } from '../graphics/MoveVfxCanvas';
 import { resolveMoveVfx } from '../graphics/VfxRegistry';
-import { useBattleStore, type CalloutTone, type FloatingCallout } from '../store/useBattleStore';
+import { registerStageAnimator, useBattleStore, type CalloutTone, type FloatingCallout } from '../store/useBattleStore';
 import type {
   BoostStat,
   OpponentIntelSlot,
@@ -244,6 +244,18 @@ const HudPlate = memo(function HudPlate({
           ))}
         </div>
       )}
+
+      {isPlayer && (
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <span className="text-[9px] font-bold tracking-wider text-[#60A5FA]">EXP</span>
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#0B0F17]">
+            <div
+              className="h-full rounded-full bg-[#38BDF8]"
+              style={{ width: `${32 + ((mon.num * 37 + mon.level * 13) % 58)}%` }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 });
@@ -342,22 +354,24 @@ export function BattleStage() {
   const {
     visualState,
     opponentIntel,
+    matchupSeed,
     arena,
+    timeOfDay,
     speed,
     phase,
     stageEffect,
-    activeVfx,
     movingCamera,
     callouts,
   } = useBattleStore(
     useShallow((s) => ({
       visualState: s.visualState,
       opponentIntel: s.opponentIntel,
+      matchupSeed: s.matchup?.seed ?? '',
       arena: s.arena,
+      timeOfDay: s.timeOfDay,
       speed: s.speed,
       phase: s.phase,
       stageEffect: s.stageEffect,
-      activeVfx: s.activeVfx,
       movingCamera: s.movingCamera,
       callouts: s.callouts,
     }))
@@ -368,6 +382,12 @@ export function BattleStage() {
   const weather = visualState?.field.weather;
 
   const [cameraCtrl] = useState(() => new BattleCameraController());
+  const vfxRef = useRef<MoveVfxHandle | null>(null);
+  const animOptsRef = useRef({ movingCamera, reducedMotion });
+
+  useEffect(() => {
+    animOptsRef.current = { movingCamera, reducedMotion };
+  }, [movingCamera, reducedMotion]);
 
   const attachCamera = useCallback(
     (el: HTMLDivElement | null) => {
@@ -384,79 +404,105 @@ export function BattleStage() {
     cameraCtrl.setOptions({ enabled: movingCamera, reducedMotion });
   }, [cameraCtrl, movingCamera, reducedMotion]);
 
-  // Choreographed Camera Shots (windup push-in -> target pan/impact -> settle)
+  // Unified Stage Animator Bridge: drives MoveVfxCanvas + BattleCameraController and resolves Promises for the battle queue
   useEffect(() => {
-    if (!movingCamera || reducedMotion || speed === 'instant') return;
-    if (!activeVfx) return;
+    registerStageAnimator(async (ev, trigger, curSpeed, onImpact) => {
+      if (curSpeed === 'instant') {
+        onImpact?.();
+        return;
+      }
 
-    let cancelled = false;
-    const s = speed === 'fast' ? 0.55 : 1.0;
+      const s = curSpeed === 'fast' ? 0.55 : 1.0;
+      const { movingCamera: camOn, reducedMotion: isReduced } = animOptsRef.current;
 
-    if (activeVfx.kind === 'move') {
-      const attacker = activeVfx.side;
-      const target = attacker === 'p1' ? 'p2' : 'p1';
-      const spec = resolveMoveVfx(activeVfx.moveId, activeVfx.moveType, activeVfx.category);
-      const isAreaShake = spec.archetype === 'area' && spec.shakeIntensity >= 4;
+      const vfxPromise =
+        trigger && vfxRef.current
+          ? vfxRef.current.play(trigger, onImpact)
+          : new Promise<void>((resolve) => {
+              onImpact?.();
+              const ms = ev.type === 'FAINT' ? Math.round(560 * s) : Math.round(280 * s);
+              setTimeout(resolve, ms);
+            });
 
-      void (async () => {
-        await cameraCtrl.shot(attacker, { scale: 1.08, duration: Math.round(180 * s), easing: 'easeOutCubic' });
-        if (cancelled) return;
-        if (activeVfx.category !== 'Status') {
-          if (isAreaShake) {
-            cameraCtrl.shake(spec.shakeIntensity, Math.round(220 * s));
-          }
-          await cameraCtrl.shot(target, {
-            scale: spec.shakeIntensity >= 4 ? 1.14 : 1.11,
-            duration: Math.round(230 * s),
-            easing: 'easeInOutCubic',
-          });
+      let camPromise: Promise<void> = Promise.resolve();
+      if (camOn && !isReduced) {
+        if (ev.type === 'MOVE') {
+          const attacker = ev.side;
+          const target = attacker === 'p1' ? 'p2' : 'p1';
+          const spec = resolveMoveVfx(ev.moveId, ev.moveType, ev.category);
+          const isAreaShake = spec.archetype === 'area' && spec.shakeIntensity >= 4;
+
+          camPromise = (async () => {
+            await cameraCtrl.shot(attacker, {
+              scale: 1.08,
+              duration: Math.round(160 * s),
+              easing: 'easeOutCubic',
+            });
+            if (ev.category !== 'Status') {
+              if (isAreaShake) {
+                cameraCtrl.shake(spec.shakeIntensity, Math.round(210 * s));
+              }
+              await cameraCtrl.shot(target, {
+                scale: spec.shakeIntensity >= 4 ? 1.14 : 1.11,
+                duration: Math.round(200 * s),
+                easing: 'easeInOutCubic',
+              });
+            }
+            await cameraCtrl.shot('neutral', {
+              scale: 1,
+              duration: Math.round(260 * s),
+              easing: 'easeOutCubic',
+            });
+          })();
+        } else if (ev.type === 'DAMAGE') {
+          const isHeavy = Boolean(ev.isCrit || ev.effectiveness === 'super');
+          cameraCtrl.shake(isHeavy ? 7 : 3, Math.round(200 * s));
+          camPromise = (async () => {
+            await cameraCtrl.shot(ev.side, {
+              scale: isHeavy ? 1.14 : 1.1,
+              duration: Math.round(140 * s),
+              easing: 'easeOutCubic',
+            });
+            await cameraCtrl.shot('neutral', {
+              scale: 1,
+              duration: Math.round(240 * s),
+              easing: 'easeOutCubic',
+            });
+          })();
+        } else if (ev.type === 'SWITCH') {
+          camPromise = (async () => {
+            await cameraCtrl.shot(ev.side, {
+              scale: 1.07,
+              duration: Math.round(220 * s),
+              easing: 'easeOutCubic',
+            });
+            await cameraCtrl.shot('neutral', {
+              scale: 1,
+              duration: Math.round(220 * s),
+              easing: 'easeOutCubic',
+            });
+          })();
+        } else if (ev.type === 'FAINT') {
+          camPromise = (async () => {
+            await cameraCtrl.shot(ev.side, {
+              scale: 1.08,
+              duration: Math.round(220 * s),
+              easing: 'easeOutCubic',
+            });
+            await cameraCtrl.shot('neutral', {
+              scale: 1,
+              duration: Math.round(260 * s),
+              easing: 'easeOutCubic',
+            });
+          })();
         }
-        if (cancelled) return;
-        await cameraCtrl.shot('neutral', { scale: 1, duration: Math.round(340 * s), easing: 'easeOutCubic' });
-      })();
-    } else if (activeVfx.kind === 'hit') {
-      const hasSuper = callouts.some((c) => c.side === activeVfx.side && c.text === 'SUPER!');
-      const isHeavy = Boolean(activeVfx.isCrit || hasSuper);
-      cameraCtrl.shake(isHeavy ? 7 : 3, Math.round(200 * s));
-      void (async () => {
-        await cameraCtrl.shot(activeVfx.side, {
-          scale: isHeavy ? 1.14 : 1.1,
-          duration: Math.round(160 * s),
-          easing: 'easeOutCubic',
-        });
-        if (cancelled) return;
-        await cameraCtrl.shot('neutral', { scale: 1, duration: Math.round(300 * s), easing: 'easeOutCubic' });
-      })();
-    } else if (activeVfx.kind === 'switch') {
-      void (async () => {
-        await cameraCtrl.shot(activeVfx.side, { scale: 1.07, duration: Math.round(260 * s), easing: 'easeOutCubic' });
-        if (cancelled) return;
-        await cameraCtrl.shot('neutral', { scale: 1, duration: Math.round(280 * s), easing: 'easeOutCubic' });
-      })();
-    }
+      }
 
-    return () => {
-      cancelled = true;
-    };
-  }, [activeVfx, callouts, cameraCtrl, movingCamera, reducedMotion, speed]);
+      await Promise.all([vfxPromise, camPromise]);
+    });
 
-  useEffect(() => {
-    if (!movingCamera || reducedMotion || speed === 'instant') return;
-    const faintSide =
-      stageEffect.p1Anim === 'faint' ? 'p1' : stageEffect.p2Anim === 'faint' ? 'p2' : null;
-    if (!faintSide) return;
-
-    let cancelled = false;
-    const s = speed === 'fast' ? 0.55 : 1.0;
-    void (async () => {
-      await cameraCtrl.shot(faintSide, { scale: 1.08, duration: Math.round(220 * s), easing: 'easeOutCubic' });
-      if (cancelled) return;
-      await cameraCtrl.shot('neutral', { scale: 1, duration: Math.round(320 * s), easing: 'easeOutCubic' });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [stageEffect.p1Anim, stageEffect.p2Anim, cameraCtrl, movingCamera, reducedMotion, speed]);
+    return () => registerStageAnimator(null);
+  }, [cameraCtrl]);
 
   // Low-HP Warning Loop
   const p1LowHp = Boolean(
@@ -477,18 +523,6 @@ export function BattleStage() {
     return () => pokemonAudio.stopLowHpLoop();
   }, [p1LowHp]);
 
-  const enrichedVfx = useMemo<ActiveVfxTrigger | null>(() => {
-    if (!activeVfx) return null;
-    if (activeVfx.kind !== 'hit') return activeVfx;
-    const recentCallouts = callouts.filter((c) => c.side === activeVfx.side);
-    const hasSuper = recentCallouts.some((c) => c.text === 'SUPER!');
-    const hasResisted = recentCallouts.some((c) => c.text === 'RESISTED');
-    return {
-      ...activeVfx,
-      effectiveness: hasSuper ? 'super' : hasResisted ? 'resisted' : undefined,
-    };
-  }, [activeVfx, callouts]);
-
   const p1Callouts = useMemo(() => callouts.filter((c) => c.side === 'p1'), [callouts]);
   const p2Callouts = useMemo(() => callouts.filter((c) => c.side === 'p2'), [callouts]);
 
@@ -502,6 +536,7 @@ export function BattleStage() {
           <div className="relative h-full w-full">
             <ArenaCanvasRenderer
               arena={arena}
+              timeOfDay={timeOfDay}
               weather={weather}
               reducedMotion={reducedMotion}
               cameraParallax={cameraCtrl.parallaxOffset}
@@ -592,16 +627,26 @@ export function BattleStage() {
             {/* VFX Canvas INSIDE World so attacks track with camera */}
             {visualState && (
               <MoveVfxCanvas
+                ref={vfxRef}
                 field={visualState.field}
                 p1Conditions={visualState.p1Conditions}
                 p2Conditions={visualState.p2Conditions}
-                vfx={enrichedVfx}
+                vfx={null}
                 speed={speed}
                 reducedMotion={reducedMotion}
               />
             )}
           </div>
         </div>
+
+        {/* Gen 5-inspired brief Battle Start Encounter Shutter Wipe & Flash */}
+        {matchupSeed && !reducedMotion && speed !== 'instant' && (
+          <div key={matchupSeed} aria-hidden="true" className="pointer-events-none absolute inset-0 z-40 overflow-hidden">
+            <div className="animate-encounter-shutter-top absolute inset-x-0 top-0 h-1/2 bg-[#0B0F17]" />
+            <div className="animate-encounter-shutter-bottom absolute inset-x-0 bottom-0 h-1/2 bg-[#0B0F17]" />
+            <div className="animate-encounter-flash absolute inset-0 bg-white" />
+          </div>
+        )}
 
         {/* Fixed Screen-Space Glass Scanlines */}
         <div className="ds-scanlines pointer-events-none absolute inset-0 z-20 opacity-20" />

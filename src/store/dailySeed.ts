@@ -23,7 +23,16 @@ export interface DailyProgressState {
 }
 
 const DAILY_STORAGE_KEY = 'unova_showdown_daily_v1';
-const DAILY_ARENAS: BattleArenaId[] = ['grassland', 'cave', 'city', 'league', 'desert', 'snow'];
+const DAILY_ARENAS: BattleArenaId[] = [
+  'grassland',
+  'forest',
+  'subway',
+  'cave',
+  'city',
+  'league',
+  'desert',
+  'snow',
+];
 const EPOCH_UTC_MS = Date.UTC(2026, 10, 1); // 2026-11-01 = Day #1
 
 const DIFFICULTY_MULT: Record<AIDifficulty, number> = {
@@ -35,6 +44,19 @@ const DIFFICULTY_MULT: Record<AIDifficulty, number> = {
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
+}
+
+export function getMsUntilNextDailyReset(now = new Date()): number {
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+  return Math.max(0, nextMidnight.getTime() - now.getTime());
+}
+
+export function formatResetCountdown(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
 }
 
 export function getDailyDateKey(date = new Date()): string {

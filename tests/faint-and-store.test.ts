@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chooseAIMove } from '../src/ai/chooseAIMove';
 import { BattleSession } from '../src/engine/BattleSession';
-import { getTintedFxSprite } from '../src/graphics/FxSpriteAtlas';
+import { resolveMoveVfx } from '../src/graphics/VfxRegistry';
 import { useBattleStore } from '../src/store/useBattleStore';
 import { generateFairGen5Matchup } from '../src/teamgen/FairTeamGenerator';
 
@@ -197,7 +197,7 @@ describe('Faint, Forced Switch & Store Lifecycle Fuzz Tests', () => {
   }, 15000);
 
   it('activates stage spotlight dimming during signature moves and resets cleanly after turn completion', async () => {
-    expect(getTintedFxSprite('flame', '#f97316')).toBeNull();
+    expect(resolveMoveVfx('blueflare', 'Fire', 'Special').variant).toBe('stream');
 
     const p1Team = [
       {

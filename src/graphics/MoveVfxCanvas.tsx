@@ -16,7 +16,7 @@ export interface ActiveVfxTrigger {
 }
 
 export interface MoveVfxHandle {
-  play: (trigger: ActiveVfxTrigger) => Promise<void>;
+  play: (trigger: ActiveVfxTrigger, onImpact?: () => void) => Promise<void>;
 }
 
 interface MoveVfxCanvasProps {
@@ -64,6 +64,7 @@ interface ActiveTimedEffect {
   anticipationSpawned: boolean;
   impactSpawned: boolean;
   trailTick: number;
+  onImpact?: () => void;
   resolve?: () => void;
 }
 
@@ -110,7 +111,9 @@ export const MoveVfxCanvas = memo(
 
     const stateRef = useRef({ field, p1Conditions, p2Conditions, speed, reducedMotion });
     const kickRenderRef = useRef<(() => void) | null>(null);
-    const enqueueTriggerRef = useRef<(t: ActiveVfxTrigger) => Promise<void>>(() => Promise.resolve());
+    const enqueueTriggerRef = useRef<(t: ActiveVfxTrigger, onImpact?: () => void) => Promise<void>>(
+      () => Promise.resolve()
+    );
 
     useEffect(() => {
       stateRef.current = { field, p1Conditions, p2Conditions, speed, reducedMotion };
@@ -126,7 +129,8 @@ export const MoveVfxCanvas = memo(
     useImperativeHandle(
       ref,
       () => ({
-        play: (trigger: ActiveVfxTrigger) => enqueueTriggerRef.current(trigger),
+        play: (trigger: ActiveVfxTrigger, onImpact?: () => void) =>
+          enqueueTriggerRef.current(trigger, onImpact),
       }),
       []
     );
@@ -230,13 +234,17 @@ export const MoveVfxCanvas = memo(
         }
       };
 
-      const triggerEffect = (trigger: ActiveVfxTrigger): Promise<void> => {
+      const triggerEffect = (trigger: ActiveVfxTrigger, onImpact?: () => void): Promise<void> => {
         const { speed: curSpeed, reducedMotion: isReduced } = stateRef.current;
         if (curSpeed === 'instant') {
           clearPool();
-          effectsRef.current.forEach((e) => e.resolve?.());
+          effectsRef.current.forEach((e) => {
+            e.onImpact?.();
+            e.resolve?.();
+          });
           effectsRef.current = [];
           flashRef.current.alpha = 0;
+          onImpact?.();
           return Promise.resolve();
         }
 
@@ -253,6 +261,7 @@ export const MoveVfxCanvas = memo(
             const pal = TYPE_VFX_PALETTE[trigger.moveType || 'Normal'] || TYPE_VFX_PALETTE.Normal;
             flashRef.current = { alpha: trigger.isCrit ? 0.4 : 0.22, color: pal.highlight };
           }
+          onImpact?.();
           return new Promise<void>((resolve) => {
             effectsRef.current.push({
               kind: trigger.kind,
@@ -305,6 +314,7 @@ export const MoveVfxCanvas = memo(
               anticipationSpawned: false,
               impactSpawned: false,
               trailTick: 0,
+              onImpact,
               resolve,
             });
 
@@ -313,6 +323,7 @@ export const MoveVfxCanvas = memo(
             }
           } else if (trigger.kind === 'hit') {
             lastHitTimeRef.current = now;
+            onImpact?.();
             const target = trigger.side === 'p1' ? p1 : p2;
             const eff = trigger.effectiveness;
             const burstCount = trigger.isCrit ? 24 : eff === 'super' ? 22 : eff === 'resisted' ? 8 : 14;
@@ -613,7 +624,21 @@ export const MoveVfxCanvas = memo(
 
         const p = Math.min(1, eff.age / Math.max(1, eff.duration));
         const pal = spec.palette;
-        const isEnergy = ENERGY_TYPES.has(pal.shape === 'bolt' ? 'Electric' : pal.shape === 'ember' ? 'Fire' : '');
+        const isEnergy = ENERGY_TYPES.has(
+          pal.shape === 'bolt'
+            ? 'Electric'
+            : pal.shape === 'ember'
+              ? 'Fire'
+              : pal.shape === 'ribbon'
+                ? 'Dragon'
+                : pal.shape === 'ring'
+                  ? 'Psychic'
+                  : pal.shape === 'wisp'
+                    ? 'Ghost'
+                    : pal.shape === 'shard'
+                      ? 'Ice'
+                      : ''
+        );
 
         ctx.save();
         ctx.globalAlpha = p < 0.84 ? 1 : Math.max(0, (1 - p) / 0.16);
@@ -679,6 +704,67 @@ export const MoveVfxCanvas = memo(
             ctx.fillRect(eff.dstX - 4, 0, 8, boltReach);
             ctx.fillStyle = pal.highlight;
             ctx.fillRect(eff.dstX - 1, 0, 2, boltReach);
+          } else if (spec.variant === 'ribbon') {
+            // Twin intertwining dragon flame ribbons from attacker -> target
+            const segs = 12;
+            for (const phase of [1, -1]) {
+              ctx.strokeStyle = phase > 0 ? pal.primary : pal.secondary;
+              ctx.lineWidth = 5;
+              ctx.beginPath();
+              ctx.moveTo(eff.srcX, eff.srcY);
+              for (let i = 1; i <= segs; i++) {
+                const t = (i / segs) * Math.min(1, actionP * 1.25);
+                const wave = Math.sin(t * Math.PI * 3 + eff.age * 0.025) * 18 * phase * (1 - t * 0.4);
+                const rx = Math.round(eff.srcX + (eff.dstX - eff.srcX) * t);
+                const ry = Math.round(eff.srcY + (eff.dstY - eff.srcY) * t + wave);
+                ctx.lineTo(rx, ry);
+              }
+              ctx.stroke();
+              ctx.strokeStyle = pal.highlight;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+          } else if (spec.variant === 'rings' || spec.variant === 'sonic') {
+            // Expanding concentric distortion / sonic rings traveling attacker -> target
+            for (let ring = 0; ring < 4; ring++) {
+              const rt = Math.max(0, Math.min(1, actionP * 1.2 - ring * 0.14));
+              if (rt <= 0) continue;
+              const rx = Math.round(eff.srcX + (eff.dstX - eff.srcX) * rt);
+              const ry = Math.round(eff.srcY + (eff.dstY - eff.srcY) * rt);
+              const radius = Math.round(8 + ring * 5 + Math.sin(rt * Math.PI) * 8);
+              ctx.strokeStyle = ring % 2 === 0 ? pal.primary : pal.highlight;
+              ctx.lineWidth = spec.variant === 'sonic' ? 3 : 2;
+              ctx.beginPath();
+              ctx.ellipse(rx, ry, radius, Math.round(radius * 0.72), 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          } else if (spec.variant === 'wisps' || spec.variant === 'bubbles') {
+            // Orbiting spectral wisps or rising toxic bubbles converging on target
+            const count = 6;
+            for (let i = 0; i < count; i++) {
+              const subT = Math.max(0, Math.min(1, actionP * 1.25 - i * 0.05));
+              const ang = (Math.PI * 2 * i) / count + eff.age * 0.015;
+              const spread = (1 - subT) * 26;
+              const wx = Math.round(eff.srcX + (eff.dstX - eff.srcX) * subT + Math.cos(ang) * spread);
+              const wy = Math.round(eff.srcY + (eff.dstY - eff.srcY) * subT + Math.sin(ang) * spread * 0.65);
+              ctx.fillStyle = i % 2 === 0 ? pal.primary : pal.secondary;
+              ctx.fillRect(wx - 5, wy - 5, 10, 10);
+              ctx.fillStyle = pal.highlight;
+              ctx.fillRect(wx - 2, wy - 2, 4, 4);
+            }
+          } else if (spec.variant === 'boulders') {
+            // Tumbling angular stone shards dropping onto target
+            for (let i = 0; i < 4; i++) {
+              const dropP = Math.max(0, Math.min(1, actionP * 1.4 - i * 0.12));
+              const bx = Math.round(eff.dstX + (i - 1.5) * 14);
+              const by = Math.round((eff.dstY - 76) * (1 - dropP) + eff.dstY * dropP);
+              ctx.fillStyle = pal.secondary;
+              ctx.fillRect(bx - 7, by - 6, 14, 12);
+              ctx.fillStyle = pal.primary;
+              ctx.fillRect(bx - 5, by - 5, 10, 8);
+              ctx.fillStyle = pal.highlight;
+              ctx.fillRect(bx - 4, by - 4, 4, 3);
+            }
           } else {
             const t = Math.min(1, actionP * 1.15);
             const arcLift = Math.sin(t * Math.PI) * 36;
@@ -729,6 +815,7 @@ export const MoveVfxCanvas = memo(
 
           if (actionP > 0.6 && !eff.impactSpawned) {
             eff.impactSpawned = true;
+            eff.onImpact?.();
             for (let i = 0; i < Math.min(20, spec.particleCount); i++) {
               const ang = (Math.PI * 2 * i) / 20;
               spawnParticle({
@@ -767,7 +854,33 @@ export const MoveVfxCanvas = memo(
           ctx.strokeStyle = pal.highlight;
           ctx.lineWidth = 3;
           ctx.stroke();
+
+          if (reach >= 0.95 && !eff.impactSpawned) {
+            eff.impactSpawned = true;
+            eff.onImpact?.();
+            for (let i = 0; i < 14; i++) {
+              const ang = (Math.PI * 2 * i) / 14;
+              spawnParticle({
+                x: eff.dstX,
+                y: eff.dstY,
+                vx: Math.cos(ang) * 2.8,
+                vy: Math.sin(ang) * 2.8,
+                drag: 0.93,
+                size: 4,
+                alpha: 1,
+                decay: 0.04,
+                color: pal.primary,
+                highlight: pal.highlight,
+                additive: true,
+                shape: pal.shape,
+              });
+            }
+          }
         } else if (spec.archetype === 'contact') {
+          if (!eff.impactSpawned && actionP > 0.45) {
+            eff.impactSpawned = true;
+            eff.onImpact?.();
+          }
           if (spec.variant === 'slash') {
             ctx.fillStyle = pal.primary;
             for (let k = -18; k <= 18; k += 2) {
@@ -775,6 +888,14 @@ export const MoveVfxCanvas = memo(
             }
             ctx.fillStyle = pal.highlight;
             ctx.fillRect(eff.dstX - 4, eff.dstY - 4, 8, 8);
+          } else if (spec.variant === 'metallic') {
+            // Gleaming steel cross-flash + metallic glints
+            const span = Math.round(22 * Math.sin(actionP * Math.PI));
+            ctx.fillStyle = pal.highlight;
+            ctx.fillRect(eff.dstX - span, eff.dstY - 2, span * 2, 4);
+            ctx.fillRect(eff.dstX - 2, eff.dstY - span, 4, span * 2);
+            ctx.fillStyle = pal.primary;
+            ctx.fillRect(eff.dstX - 8, eff.dstY - 8, 16, 16);
           } else {
             const boxR = Math.round(12 + Math.sin(actionP * Math.PI * 3) * 14);
             ctx.strokeStyle = pal.highlight;
@@ -804,6 +925,10 @@ export const MoveVfxCanvas = memo(
           }
         } else if (spec.archetype === 'area') {
           if (spec.variant === 'wave') {
+            if (!eff.impactSpawned && actionP > 0.5) {
+              eff.impactSpawned = true;
+              eff.onImpact?.();
+            }
             const waveX = Math.round(w * (-0.1 + actionP * 1.2));
             const waveTop = Math.round(h * 0.42);
             const waveH = Math.round(h * 0.58);
@@ -831,7 +956,7 @@ export const MoveVfxCanvas = memo(
                 gravity: 0.25,
               });
             }
-          } else if (spec.variant === 'quake') {
+          } else if (spec.variant === 'quake' || spec.variant === 'boulders') {
             const crackY = Math.round(h * 0.74);
             ctx.fillStyle = pal.secondary;
             ctx.fillRect(0, crackY, Math.round(w * actionP), 6);
@@ -839,6 +964,7 @@ export const MoveVfxCanvas = memo(
             ctx.fillRect(0, crackY + 1, Math.round(w * actionP), 2);
             if (!eff.impactSpawned) {
               eff.impactSpawned = true;
+              eff.onImpact?.();
               for (let i = 0; i < 18; i++) {
                 spawnParticle({
                   x: Math.round((w * (i + 1)) / 19),
@@ -856,13 +982,53 @@ export const MoveVfxCanvas = memo(
                 });
               }
             }
+          } else if (spec.variant === 'blizzard' || spec.variant === 'cyclone') {
+            // Sweeping diagonal storm or whirling wind/leaf funnel across field
+            if (!eff.impactSpawned && actionP > 0.45) {
+              eff.impactSpawned = true;
+              eff.onImpact?.();
+            }
+            for (let i = 0; i < 4; i++) {
+              const cy = Math.round(eff.dstY + 20 - actionP * 44 - i * 8);
+              const rx = Math.round(28 + i * 10);
+              ctx.strokeStyle = i % 2 === 0 ? pal.primary : pal.highlight;
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.ellipse(eff.dstX, cy, rx, 9, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            if (eff.age - eff.trailTick > 35) {
+              eff.trailTick = eff.age;
+              spawnParticle({
+                x: Math.round(Math.random() * w),
+                y: Math.round(Math.random() * h * 0.6),
+                vx: spec.variant === 'blizzard' ? -4.5 : 3.2,
+                vy: spec.variant === 'blizzard' ? 3.2 : -1.5,
+                drag: 0.97,
+                size: 5,
+                alpha: 0.95,
+                decay: 0.038,
+                color: pal.primary,
+                highlight: pal.highlight,
+                additive: spec.variant === 'blizzard',
+                shape: pal.shape,
+              });
+            }
           } else {
+            if (!eff.impactSpawned && actionP > 0.45) {
+              eff.impactSpawned = true;
+              eff.onImpact?.();
+            }
             const r = Math.round(24 + actionP * w * 0.55);
             ctx.strokeStyle = pal.primary;
             ctx.lineWidth = 4;
             ctx.strokeRect(eff.srcX - r, eff.srcY - Math.round(r * 0.65), r * 2, Math.round(r * 1.3));
           }
         } else if (spec.archetype === 'status') {
+          if (!eff.impactSpawned && actionP > 0.2) {
+            eff.impactSpawned = true;
+            eff.onImpact?.();
+          }
           // Aura wrapping the sprite: soft vertical glow column + rising concentric ellipses
           ctx.globalCompositeOperation = 'lighter';
           const auraAlpha = Math.sin(actionP * Math.PI);
@@ -1004,6 +1170,10 @@ export const MoveVfxCanvas = memo(
             renderMoveEffect(eff, w, h);
             nextEffects.push(eff);
           } else {
+            if (!eff.impactSpawned) {
+              eff.impactSpawned = true;
+              eff.onImpact?.();
+            }
             eff.resolve?.();
           }
         }

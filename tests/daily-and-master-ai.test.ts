@@ -4,9 +4,11 @@ import { BattleSession } from '../src/engine/BattleSession';
 import {
   computeDailyScore,
   formatDailyShareText,
+  formatResetCountdown,
   getDailyArenaForDate,
   getDailyChallengeNumber,
   getDailySeedForDate,
+  getMsUntilNextDailyReset,
   recordDailyResult,
 } from '../src/store/dailySeed';
 import { useBattleStore } from '../src/store/useBattleStore';
@@ -59,6 +61,10 @@ describe('Daily Seed Challenge & Champion MasterAI', () => {
     expect(share).toContain('VICTORY');
     expect(share).toContain('daily-2026-11-18');
     expect(share).toContain('🟩🟩🟩🟩⬛⬛');
+
+    const ms = getMsUntilNextDailyReset(new Date(2026, 10, 18, 22, 30, 15));
+    expect(formatResetCountdown(ms)).toBe('01:29:45');
+    expect(formatResetCountdown(-500)).toBe('00:00:00');
   });
 
   it('starts deterministic daily runs in useBattleStore and records daily completion on win/forfeit', async () => {

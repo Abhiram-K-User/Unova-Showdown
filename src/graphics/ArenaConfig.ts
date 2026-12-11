@@ -1,7 +1,23 @@
 import type { BattleArenaId } from '../types/battle';
 
-export type ArenaPlatformStyle = 'grass' | 'crystal_rock' | 'stone' | 'sand' | 'snow' | 'marble';
-export type ArenaAmbientKind = 'meadow' | 'cavern' | 'city' | 'league' | 'desert' | 'snow';
+export type ArenaPlatformStyle =
+  | 'grass'
+  | 'moss'
+  | 'concrete'
+  | 'crystal_rock'
+  | 'stone'
+  | 'sand'
+  | 'snow'
+  | 'marble';
+export type ArenaAmbientKind =
+  | 'meadow'
+  | 'forest'
+  | 'subway'
+  | 'cavern'
+  | 'city'
+  | 'league'
+  | 'desert'
+  | 'snow';
 
 export interface ArenaPalette {
   skyStops: [string, string, string, string];
@@ -25,6 +41,7 @@ export interface ArenaPalette {
 export interface ArenaConfig {
   id: BattleArenaId;
   name: string;
+  outdoor: boolean;
   lightDirection: 'top-right' | 'top-left' | 'top-center';
   rimColor: string;
   vignetteColor: string;
@@ -37,6 +54,7 @@ export const ARENA_CONFIGS: Record<BattleArenaId, ArenaConfig> = {
   grassland: {
     id: 'grassland',
     name: 'Route 10 Meadow',
+    outdoor: true,
     lightDirection: 'top-right',
     rimColor: 'rgba(254, 243, 199, 0.42)',
     vignetteColor: 'rgba(8, 16, 20, 0.36)',
@@ -61,9 +79,66 @@ export const ARENA_CONFIGS: Record<BattleArenaId, ArenaConfig> = {
       fgDetail: '#284925',
     },
   },
+  forest: {
+    id: 'forest',
+    name: 'Pinwheel Forest',
+    outdoor: true,
+    lightDirection: 'top-left',
+    rimColor: 'rgba(190, 242, 100, 0.42)',
+    vignetteColor: 'rgba(5, 16, 10, 0.44)',
+    platformStyle: 'moss',
+    ambientKind: 'forest',
+    palette: {
+      skyStops: ['#163B29', '#23593D', '#3B7B54', '#7BAE7B'],
+      farHorizon: '#315743',
+      farDetail: '#234232',
+      midBase: '#1F3E2A',
+      midShade: '#152B1D',
+      groundMain: '#3D6A3B',
+      groundAlt: '#31562F',
+      groundDark: '#233E22',
+      groundLight: '#55874C',
+      platformTop: '#5E9150',
+      platformEdge: '#3A4A30',
+      platformShadow: 'rgba(10, 24, 12, 0.56)',
+      accentA: '#D9F99D',
+      accentB: '#86EFAC',
+      accentGlow: '#FEF08A',
+      fgDetail: '#18301B',
+    },
+  },
+  subway: {
+    id: 'subway',
+    name: 'Battle Subway',
+    outdoor: false,
+    lightDirection: 'top-center',
+    rimColor: 'rgba(253, 224, 71, 0.36)',
+    vignetteColor: 'rgba(6, 8, 16, 0.48)',
+    platformStyle: 'concrete',
+    ambientKind: 'subway',
+    palette: {
+      skyStops: ['#0D111C', '#141A29', '#1D2538', '#273147'],
+      farHorizon: '#1D2436',
+      farDetail: '#141926',
+      midBase: '#2A3347',
+      midShade: '#1D2333',
+      groundMain: '#3A4254',
+      groundAlt: '#2E3545',
+      groundDark: '#212734',
+      groundLight: '#4D566C',
+      platformTop: '#525C73',
+      platformEdge: '#2D3445',
+      platformShadow: 'rgba(6, 8, 14, 0.6)',
+      accentA: '#FACC15',
+      accentB: '#60A5FA',
+      accentGlow: '#FEF08A',
+      fgDetail: '#191E2B',
+    },
+  },
   cave: {
     id: 'cave',
     name: 'Chargestone Cavern',
+    outdoor: false,
     lightDirection: 'top-center',
     rimColor: 'rgba(56, 189, 248, 0.48)',
     vignetteColor: 'rgba(4, 6, 16, 0.52)',
@@ -91,6 +166,7 @@ export const ARENA_CONFIGS: Record<BattleArenaId, ArenaConfig> = {
   city: {
     id: 'city',
     name: 'Castelia City',
+    outdoor: true,
     lightDirection: 'top-left',
     rimColor: 'rgba(251, 191, 36, 0.36)',
     vignetteColor: 'rgba(8, 10, 22, 0.45)',
@@ -118,6 +194,7 @@ export const ARENA_CONFIGS: Record<BattleArenaId, ArenaConfig> = {
   league: {
     id: 'league',
     name: "Champion's Room",
+    outdoor: false,
     lightDirection: 'top-center',
     rimColor: 'rgba(245, 181, 63, 0.4)',
     vignetteColor: 'rgba(10, 6, 18, 0.5)',
@@ -145,6 +222,7 @@ export const ARENA_CONFIGS: Record<BattleArenaId, ArenaConfig> = {
   desert: {
     id: 'desert',
     name: 'Desert Resort',
+    outdoor: true,
     lightDirection: 'top-right',
     rimColor: 'rgba(253, 224, 147, 0.42)',
     vignetteColor: 'rgba(26, 15, 6, 0.36)',
@@ -172,6 +250,7 @@ export const ARENA_CONFIGS: Record<BattleArenaId, ArenaConfig> = {
   snow: {
     id: 'snow',
     name: 'Dragonspiral Peak',
+    outdoor: true,
     lightDirection: 'top-left',
     rimColor: 'rgba(224, 242, 254, 0.44)',
     vignetteColor: 'rgba(10, 20, 34, 0.4)',
@@ -203,9 +282,9 @@ export function getDefaultArenaForDifficulty(difficulty: string): BattleArenaId 
     case 'easy':
       return 'grassland';
     case 'normal':
-      return 'grassland';
+      return 'forest';
     case 'hard':
-      return 'cave';
+      return 'subway';
     case 'master':
       return 'league';
     default:

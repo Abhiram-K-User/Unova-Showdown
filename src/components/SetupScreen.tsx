@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { pokemonAudio } from '../audio/PokemonAudioEngine';
-import { getDailyChallengeNumber, getDailyDateKey } from '../store/dailySeed';
+import { formatResetCountdown, getDailyChallengeNumber, getDailyDateKey, getMsUntilNextDailyReset } from '../store/dailySeed';
 import { prewarmMatchupGenerator, useBattleStore } from '../store/useBattleStore';
-import type { AIDifficulty, PlaybackSpeed } from '../types/battle';
+import type { AIDifficulty, ArenaTimeOfDay, PlaybackSpeed, TrainerPortraitStyle } from '../types/battle';
 import { AboutModal } from './ui/AboutModal';
 import { DsButton } from './ui/DsButton';
 import { DsWindow } from './ui/DsWindow';
@@ -23,7 +23,7 @@ import {
 const DIFFICULTIES: Array<{
   id: AIDifficulty;
   trainer: string;
-  sprite: string;
+  spriteSlug: string;
   tierLabel: string;
   colorHex: string;
   badgeCls: string;
@@ -32,7 +32,7 @@ const DIFFICULTIES: Array<{
   {
     id: 'easy',
     trainer: 'Youngster',
-    sprite: '/sprites/trainers/youngster.png',
+    spriteSlug: 'youngster.png',
     tierLabel: 'Easy',
     colorHex: '#22C55E',
     badgeCls: 'border-[#22C55E]/40 bg-[#22C55E]/10 text-[#4ADE80]',
@@ -41,7 +41,7 @@ const DIFFICULTIES: Array<{
   {
     id: 'normal',
     trainer: 'Ace Trainer',
-    sprite: '/sprites/trainers/acetrainer-m.png',
+    spriteSlug: 'acetrainer-m.png',
     tierLabel: 'Normal',
     colorHex: '#3B82F6',
     badgeCls: 'border-[#3B82F6]/40 bg-[#3B82F6]/10 text-[#60A5FA]',
@@ -50,7 +50,7 @@ const DIFFICULTIES: Array<{
   {
     id: 'hard',
     trainer: 'Subway Boss Ingo',
-    sprite: '/sprites/trainers/ingo.png',
+    spriteSlug: 'ingo.png',
     tierLabel: 'Hard',
     colorHex: '#A855F7',
     badgeCls: 'border-[#A855F7]/40 bg-[#A855F7]/10 text-[#C084FC]',
@@ -59,7 +59,7 @@ const DIFFICULTIES: Array<{
   {
     id: 'master',
     trainer: 'Champion Iris',
-    sprite: '/sprites/trainers/iris.png',
+    spriteSlug: 'iris.png',
     tierLabel: 'Master',
     colorHex: '#EF4444',
     badgeCls: 'border-[#EF4444]/40 bg-[#EF4444]/10 text-[#F87171]',
@@ -126,20 +126,30 @@ export function SetupScreen() {
   const {
     difficulty,
     speed,
+    timeOfDay,
+    trainerPortraitStyle,
     teamPreviewEnabled,
     movingCamera,
     sfxEnabled,
     bgmEnabled,
+    masterVolume,
+    sfxVolume,
+    bgmVolume,
     careerStats,
     battleMode,
     dailyProgress,
     customTeamPaste,
     setDifficulty,
     setSpeed,
+    setTimeOfDay,
+    setTrainerPortraitStyle,
     setTeamPreviewEnabled,
     setMovingCamera,
     setSfxEnabled,
     setBgmEnabled,
+    setMasterVolume,
+    setSfxVolume,
+    setBgmVolume,
     setBattleMode,
     setCustomTeamPaste,
     startNewBattle,
@@ -149,20 +159,30 @@ export function SetupScreen() {
     useShallow((s) => ({
       difficulty: s.difficulty,
       speed: s.speed,
+      timeOfDay: s.timeOfDay,
+      trainerPortraitStyle: s.trainerPortraitStyle,
       teamPreviewEnabled: s.teamPreviewEnabled,
       movingCamera: s.movingCamera,
       sfxEnabled: s.sfxEnabled,
       bgmEnabled: s.bgmEnabled,
+      masterVolume: s.masterVolume,
+      sfxVolume: s.sfxVolume,
+      bgmVolume: s.bgmVolume,
       careerStats: s.careerStats,
       battleMode: s.battleMode,
       dailyProgress: s.dailyProgress,
       customTeamPaste: s.customTeamPaste,
       setDifficulty: s.setDifficulty,
       setSpeed: s.setSpeed,
+      setTimeOfDay: s.setTimeOfDay,
+      setTrainerPortraitStyle: s.setTrainerPortraitStyle,
       setTeamPreviewEnabled: s.setTeamPreviewEnabled,
       setMovingCamera: s.setMovingCamera,
       setSfxEnabled: s.setSfxEnabled,
       setBgmEnabled: s.setBgmEnabled,
+      setMasterVolume: s.setMasterVolume,
+      setSfxVolume: s.setSfxVolume,
+      setBgmVolume: s.setBgmVolume,
       setBattleMode: s.setBattleMode,
       setCustomTeamPaste: s.setCustomTeamPaste,
       startNewBattle: s.startNewBattle,
@@ -172,14 +192,26 @@ export function SetupScreen() {
   );
 
   const [seedInput, setSeedInput] = useState('');
+  const [seedCopied, setSeedCopied] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [launchingKind, setLaunchingKind] = useState<'main' | 'daily' | null>(null);
   const [showOptions, setShowOptions] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [resetCountdown, setResetCountdown] = useState(() => formatResetCountdown(getMsUntilNextDailyReset()));
 
   useEffect(() => {
     prewarmMatchupGenerator();
   }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setResetCountdown(formatResetCountdown(getMsUntilNextDailyReset()));
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const trainerSpriteSrc = (slug: string) =>
+    trainerPortraitStyle === 'vs' ? `/sprites/vs/${slug}` : `/sprites/trainers/${slug}`;
 
   const isCustomMode = battleMode === 'custom';
   const todayKey = getDailyDateKey();
@@ -366,8 +398,8 @@ export function SetupScreen() {
               <div className="relative flex flex-col items-center justify-center py-2">
                 <div className="pointer-events-none absolute bottom-1 h-4 w-32 rounded-[100%] bg-black/50" />
                 <img
-                  key={activeTier.sprite}
-                  src={activeTier.sprite}
+                  key={trainerSpriteSrc(activeTier.spriteSlug)}
+                  src={trainerSpriteSrc(activeTier.spriteSlug)}
                   alt={activeTier.trainer}
                   decoding="async"
                   className="pixelated relative z-10 h-32 w-32 object-contain object-bottom"
@@ -451,7 +483,7 @@ export function SetupScreen() {
                       <div className="relative my-3 flex h-18 items-end justify-center">
                         <div className="pointer-events-none absolute bottom-0 h-2.5 w-14 rounded-[100%] bg-black/45" />
                         <img
-                          src={tier.sprite}
+                          src={trainerSpriteSrc(tier.spriteSlug)}
                           alt={tier.trainer}
                           decoding="async"
                           className="pixelated relative z-10 h-16 w-16 object-contain object-bottom transition-transform duration-150 group-hover:-translate-y-0.5"
@@ -576,58 +608,170 @@ export function SetupScreen() {
               )}
 
               {showOptions && (
-                <div className="ds-well grid gap-4 sm:grid-cols-2 p-4">
-                  <label className="space-y-1.5">
-                    <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
-                      Battle Seed
-                    </span>
-                    <input
-                      type="text"
-                      value={seedInput}
-                      onChange={(e) => setSeedInput(e.target.value)}
-                      placeholder="Leave blank for random"
-                      className="w-full rounded-lg border border-[#263045] bg-[#0B0F17] px-3 py-1.5 font-mono text-xs text-[#E6EAF2] placeholder-[#8A94A8]/60 focus:border-[#3B82F6] focus:outline-none"
-                    />
-                  </label>
+                <div className="ds-well space-y-4 p-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor="battle-seed-input" className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                        Battle Seed
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          id="battle-seed-input"
+                          type="text"
+                          value={seedInput}
+                          onChange={(e) => {
+                            setSeedInput(e.target.value);
+                            setSeedCopied(false);
+                          }}
+                          placeholder="Leave blank for random"
+                          className="min-w-0 flex-1 rounded-lg border border-[#263045] bg-[#0B0F17] px-3 py-1.5 font-mono text-xs text-[#E6EAF2] placeholder-[#8A94A8]/60 focus:border-[#3B82F6] focus:outline-none"
+                        />
+                        <DsButton
+                          size="sm"
+                          variant="secondary"
+                          title="Generate random seed"
+                          onClick={() => {
+                            setSeedInput(`unova-${Math.random().toString(36).slice(2, 8)}`);
+                            setSeedCopied(false);
+                          }}
+                        >
+                          Random
+                        </DsButton>
+                        <DsButton
+                          size="sm"
+                          variant="secondary"
+                          disabled={!seedInput.trim()}
+                          title="Copy seed"
+                          onClick={() => {
+                            if (!seedInput.trim()) return;
+                            void navigator.clipboard?.writeText(seedInput.trim());
+                            setSeedCopied(true);
+                            setTimeout(() => setSeedCopied(false), 1600);
+                          }}
+                        >
+                          {seedCopied ? 'Copied' : 'Copy'}
+                        </DsButton>
+                      </div>
+                    </div>
 
-                  <div className="space-y-1.5">
-                    <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
-                      Preferences
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <DsButton
-                        size="sm"
-                        variant={teamPreviewEnabled ? 'primary' : 'secondary'}
-                        aria-pressed={teamPreviewEnabled}
-                        onClick={() => setTeamPreviewEnabled(!teamPreviewEnabled)}
-                      >
-                        Preview: {teamPreviewEnabled ? 'On' : 'Off'}
-                      </DsButton>
-                      <DsButton
-                        size="sm"
-                        variant={movingCamera ? 'primary' : 'secondary'}
-                        aria-pressed={movingCamera}
-                        onClick={() => setMovingCamera(!movingCamera)}
-                      >
-                        Cam: {movingCamera ? 'Gen 5' : 'Static'}
-                      </DsButton>
-                      <div
-                        role="group"
-                        aria-label="Battle playback speed"
-                        className="inline-flex rounded-lg border border-[#263045] bg-[#0B0F17] p-0.5"
-                      >
-                        {(['normal', 'fast', 'instant'] as PlaybackSpeed[]).map((sp) => (
-                          <button
-                            key={sp}
-                            type="button"
-                            aria-pressed={speed === sp}
-                            onClick={() => setSpeed(sp)}
-                            className={`ds-focus-ring rounded-md px-2.5 py-1 text-xs font-semibold capitalize cursor-pointer ${
-                              speed === sp ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8] hover:text-[#E6EAF2]'
-                            }`}
-                          >
-                            {sp}
-                          </button>
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                        Preferences
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <DsButton
+                          size="sm"
+                          variant={teamPreviewEnabled ? 'primary' : 'secondary'}
+                          aria-pressed={teamPreviewEnabled}
+                          onClick={() => setTeamPreviewEnabled(!teamPreviewEnabled)}
+                        >
+                          Preview: {teamPreviewEnabled ? 'On' : 'Off'}
+                        </DsButton>
+                        <DsButton
+                          size="sm"
+                          variant={movingCamera ? 'primary' : 'secondary'}
+                          aria-pressed={movingCamera}
+                          onClick={() => setMovingCamera(!movingCamera)}
+                        >
+                          Cam: {movingCamera ? 'Gen 5' : 'Static'}
+                        </DsButton>
+                        <div
+                          role="group"
+                          aria-label="Battle playback speed"
+                          className="inline-flex rounded-lg border border-[#263045] bg-[#0B0F17] p-0.5"
+                        >
+                          {(['normal', 'fast', 'instant'] as PlaybackSpeed[]).map((sp) => (
+                            <button
+                              key={sp}
+                              type="button"
+                              aria-pressed={speed === sp}
+                              onClick={() => setSpeed(sp)}
+                              className={`ds-focus-ring rounded-md px-2.5 py-1 text-xs font-semibold capitalize cursor-pointer ${
+                                speed === sp ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8] hover:text-[#E6EAF2]'
+                              }`}
+                            >
+                              {sp}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 border-t border-[#263045] pt-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                        Atmosphere &amp; Sprites
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div
+                          role="group"
+                          aria-label="Arena time of day"
+                          className="inline-flex rounded-lg border border-[#263045] bg-[#0B0F17] p-0.5"
+                        >
+                          {(['day', 'dusk', 'night'] as ArenaTimeOfDay[]).map((tod) => (
+                            <button
+                              key={tod}
+                              type="button"
+                              aria-pressed={timeOfDay === tod}
+                              onClick={() => setTimeOfDay(tod)}
+                              className={`ds-focus-ring rounded-md px-2.5 py-1 text-xs font-semibold capitalize cursor-pointer ${
+                                timeOfDay === tod ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8] hover:text-[#E6EAF2]'
+                              }`}
+                            >
+                              {tod}
+                            </button>
+                          ))}
+                        </div>
+                        <div
+                          role="group"
+                          aria-label="Trainer portrait style"
+                          className="inline-flex rounded-lg border border-[#263045] bg-[#0B0F17] p-0.5"
+                        >
+                          {(['full', 'vs'] as TrainerPortraitStyle[]).map((st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              aria-pressed={trainerPortraitStyle === st}
+                              onClick={() => setTrainerPortraitStyle(st)}
+                              className={`ds-focus-ring rounded-md px-2.5 py-1 text-xs font-semibold uppercase cursor-pointer ${
+                                trainerPortraitStyle === st
+                                  ? 'bg-[#3B82F6] text-white'
+                                  : 'text-[#8A94A8] hover:text-[#E6EAF2]'
+                              }`}
+                            >
+                              {st}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                        Audio Levels
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { label: 'Master', val: masterVolume, set: setMasterVolume },
+                          { label: 'SFX', val: sfxVolume, set: setSfxVolume },
+                          { label: 'BGM', val: bgmVolume, set: setBgmVolume },
+                        ].map((ch) => (
+                          <label key={ch.label} className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] text-[#8A94A8] tabular-nums">
+                              <span>{ch.label}</span>
+                              <span>{Math.round(ch.val * 100)}%</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={Math.round(ch.val * 100)}
+                              onChange={(e) => ch.set(Number(e.target.value) / 100)}
+                              aria-label={`${ch.label} volume`}
+                              className="w-full accent-[#3B82F6] cursor-pointer"
+                            />
+                          </label>
                         ))}
                       </div>
                     </div>
@@ -660,29 +804,34 @@ export function SetupScreen() {
                 </span>
               </DsButton>
 
-              <DsButton
-                size="lg"
-                variant="daily"
-                retroPress
-                disabled={Boolean(launchingKind)}
-                onClick={() => void handleStartDaily()}
-                className="sm:col-span-5 w-full gap-2"
-              >
-                <PixelCalendarIcon className="h-4 w-4 shrink-0" />
-                <span>
-                  {launchingKind === 'daily' ? 'Loading...' : `Daily #${todayChallengeNum}`}
-                </span>
-                {todayRecord ? (
-                  <span className="rounded bg-[#F5B53F]/15 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                    {todayRecord.score > 0 ? `${todayRecord.score}` : 'Done'}
+              <div className="sm:col-span-5 flex flex-col gap-1">
+                <DsButton
+                  size="lg"
+                  variant="daily"
+                  retroPress
+                  disabled={Boolean(launchingKind)}
+                  onClick={() => void handleStartDaily()}
+                  className="w-full gap-2"
+                >
+                  <PixelCalendarIcon className="h-4 w-4 shrink-0" />
+                  <span>
+                    {launchingKind === 'daily' ? 'Loading...' : `Daily #${todayChallengeNum}`}
                   </span>
-                ) : dailyProgress.dailyStreak > 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-[#F5B53F]/15 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                    <PixelFlameIcon className="h-3.5 w-3.5" />
-                    {dailyProgress.dailyStreak}
-                  </span>
-                ) : null}
-              </DsButton>
+                  {todayRecord ? (
+                    <span className="rounded bg-[#F5B53F]/15 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                      {todayRecord.score > 0 ? `${todayRecord.score}` : 'Done'}
+                    </span>
+                  ) : dailyProgress.dailyStreak > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded bg-[#F5B53F]/15 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                      <PixelFlameIcon className="h-3.5 w-3.5" />
+                      {dailyProgress.dailyStreak}
+                    </span>
+                  ) : null}
+                </DsButton>
+                <div className="text-center text-[11px] text-[#8A94A8] tabular-nums">
+                  Resets in {resetCountdown}
+                </div>
+              </div>
             </div>
           </DsWindow>
         </div>

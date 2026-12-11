@@ -13,7 +13,7 @@ import {
 } from './components/ui/PixelIcons';
 import { getDailyChallengeNumber } from './store/dailySeed';
 import { useBattleStore } from './store/useBattleStore';
-import type { BattleArenaId, PlaybackSpeed } from './types/battle';
+import type { ArenaTimeOfDay, BattleArenaId, PlaybackSpeed } from './types/battle';
 
 const BattleStage = lazy(() => import('./components/BattleStage').then((m) => ({ default: m.BattleStage })));
 const CommandDeck = lazy(() => import('./components/CommandDeck').then((m) => ({ default: m.CommandDeck })));
@@ -25,10 +25,12 @@ const TeamPreviewModal = lazy(() =>
 
 const ARENA_OPTIONS: Array<{ id: BattleArenaId; label: string }> = [
   { id: 'grassland', label: 'Route 10 Meadow' },
+  { id: 'forest', label: 'Pinwheel Forest' },
+  { id: 'subway', label: 'Battle Subway' },
   { id: 'cave', label: 'Chargestone Cavern' },
-  { id: 'city', label: 'Skyarrow Bridge' },
-  { id: 'league', label: 'Unova League Hall' },
-  { id: 'desert', label: 'Relic Castle' },
+  { id: 'desert', label: 'Desert Resort' },
+  { id: 'city', label: 'Castelia City' },
+  { id: 'league', label: "Champion's Room" },
   { id: 'snow', label: 'Dragonspiral Peak' },
 ];
 
@@ -70,17 +72,27 @@ export function App() {
     phase,
     isDailyRun,
     arena,
+    timeOfDay,
+    trainerPortraitStyle,
     speed,
     movingCamera,
     sfxEnabled,
     bgmEnabled,
+    masterVolume,
+    sfxVolume,
+    bgmVolume,
     currentTrackTitle,
     turn,
     setArena,
+    setTimeOfDay,
+    setTrainerPortraitStyle,
     setSpeed,
     setMovingCamera,
     setSfxEnabled,
     setBgmEnabled,
+    setMasterVolume,
+    setSfxVolume,
+    setBgmVolume,
     shuffleBattleTrack,
     forfeitBattle,
     returnToSetup,
@@ -89,17 +101,27 @@ export function App() {
       phase: s.phase,
       isDailyRun: s.isDailyRun,
       arena: s.arena,
+      timeOfDay: s.timeOfDay,
+      trainerPortraitStyle: s.trainerPortraitStyle,
       speed: s.speed,
       movingCamera: s.movingCamera,
       sfxEnabled: s.sfxEnabled,
       bgmEnabled: s.bgmEnabled,
+      masterVolume: s.masterVolume,
+      sfxVolume: s.sfxVolume,
+      bgmVolume: s.bgmVolume,
       currentTrackTitle: s.currentTrackTitle,
       turn: s.visualState?.turn ?? 1,
       setArena: s.setArena,
+      setTimeOfDay: s.setTimeOfDay,
+      setTrainerPortraitStyle: s.setTrainerPortraitStyle,
       setSpeed: s.setSpeed,
       setMovingCamera: s.setMovingCamera,
       setSfxEnabled: s.setSfxEnabled,
       setBgmEnabled: s.setBgmEnabled,
+      setMasterVolume: s.setMasterVolume,
+      setSfxVolume: s.setSfxVolume,
+      setBgmVolume: s.setBgmVolume,
       shuffleBattleTrack: s.shuffleBattleTrack,
       forfeitBattle: s.forfeitBattle,
       returnToSetup: s.returnToSetup,
@@ -170,9 +192,8 @@ export function App() {
             aria-pressed={sfxEnabled}
             aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
             title={sfxEnabled ? 'SFX: On (click to mute)' : 'SFX: Muted (click to enable)'}
-            className={`ds-btn ds-focus-ring p-1.5 cursor-pointer ${
-              sfxEnabled ? 'ds-btn-secondary text-[#3B82F6]' : 'ds-btn-ghost'
-            }`}
+            className={`ds-btn ds-focus-ring p-1.5 cursor-pointer ${sfxEnabled ? 'ds-btn-secondary text-[#3B82F6]' : 'ds-btn-ghost'
+              }`}
           >
             {sfxEnabled ? <PixelSpeakerIcon className="h-4 w-4" /> : <PixelSpeakerOffIcon className="h-4 w-4" />}
           </button>
@@ -188,9 +209,8 @@ export function App() {
                 ? `BGM (${bgmEnabled ? 'On' : 'Off'}): ${currentTrackTitle}`
                 : `BGM: ${bgmEnabled ? 'On' : 'Off'}`
             }
-            className={`ds-btn ds-focus-ring p-1.5 cursor-pointer ${
-              bgmEnabled ? 'ds-btn-secondary text-[#3B82F6]' : 'ds-btn-ghost'
-            }`}
+            className={`ds-btn ds-focus-ring p-1.5 cursor-pointer ${bgmEnabled ? 'ds-btn-secondary text-[#3B82F6]' : 'ds-btn-ghost'
+              }`}
           >
             <PixelMusicIcon className="h-4 w-4" />
           </button>
@@ -204,9 +224,8 @@ export function App() {
               aria-haspopup="true"
               aria-label="Battle settings"
               title="Settings (Arena, Speed, Camera)"
-              className={`ds-btn ds-focus-ring px-2.5 py-1.5 gap-1.5 cursor-pointer ${
-                settingsOpen ? 'ds-btn-primary' : 'ds-btn-secondary'
-              }`}
+              className={`ds-btn ds-focus-ring px-2.5 py-1.5 gap-1.5 cursor-pointer ${settingsOpen ? 'ds-btn-primary' : 'ds-btn-secondary'
+                }`}
             >
               <PixelSettingsIcon className="h-4 w-4" />
               <span className="hidden sm:inline text-xs font-semibold">Settings</span>
@@ -238,6 +257,29 @@ export function App() {
 
                 <div className="space-y-1.5">
                   <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                    Time of Day
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['day', 'dusk', 'night'] as ArenaTimeOfDay[]).map((tod) => (
+                      <button
+                        key={tod}
+                        type="button"
+                        aria-pressed={timeOfDay === tod}
+                        onClick={() => setTimeOfDay(tod)}
+                        className={`ds-focus-ring rounded-lg border py-1 text-xs font-semibold capitalize cursor-pointer ${
+                          timeOfDay === tod
+                            ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
+                            : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8] hover:text-[#E6EAF2]'
+                        }`}
+                      >
+                        {tod}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
                     Playback Speed
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -247,11 +289,10 @@ export function App() {
                         type="button"
                         aria-pressed={speed === sp}
                         onClick={() => setSpeed(sp)}
-                        className={`ds-focus-ring rounded-lg border py-1 text-xs font-semibold capitalize cursor-pointer ${
-                          speed === sp
-                            ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                            : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8] hover:text-[#E6EAF2]'
-                        }`}
+                        className={`ds-focus-ring rounded-lg border py-1 text-xs font-semibold capitalize cursor-pointer ${speed === sp
+                          ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
+                          : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8] hover:text-[#E6EAF2]'
+                          }`}
                       >
                         {sp}
                       </button>
@@ -259,22 +300,56 @@ export function App() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
-                    Camera
-                  </span>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     aria-pressed={movingCamera}
                     onClick={() => setMovingCamera(!movingCamera)}
-                    className={`ds-focus-ring rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                    className={`ds-focus-ring rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
                       movingCamera
                         ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
                         : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8]'
                     }`}
                   >
-                    {movingCamera ? 'Gen 5' : 'Static'}
+                    Cam: {movingCamera ? 'Gen 5' : 'Static'}
                   </button>
+                  <button
+                    type="button"
+                    aria-pressed={trainerPortraitStyle === 'vs'}
+                    onClick={() => setTrainerPortraitStyle(trainerPortraitStyle === 'full' ? 'vs' : 'full')}
+                    className={`ds-focus-ring rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                      trainerPortraitStyle === 'vs'
+                        ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
+                        : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8]'
+                    }`}
+                  >
+                    Art: {trainerPortraitStyle === 'vs' ? 'VS' : 'Full'}
+                  </button>
+                </div>
+
+                <div className="border-t border-[#263045] pt-3 space-y-2">
+                  <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">
+                    Volume
+                  </span>
+                  {[
+                    { label: 'Master', val: masterVolume, set: setMasterVolume },
+                    { label: 'SFX', val: sfxVolume, set: setSfxVolume },
+                    { label: 'BGM', val: bgmVolume, set: setBgmVolume },
+                  ].map((ch) => (
+                    <label key={ch.label} className="flex items-center gap-2 text-xs text-[#8A94A8] tabular-nums">
+                      <span className="w-11 shrink-0">{ch.label}</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(ch.val * 100)}
+                        onChange={(e) => ch.set(Number(e.target.value) / 100)}
+                        aria-label={`${ch.label} volume`}
+                        className="min-w-0 flex-1 accent-[#3B82F6] cursor-pointer"
+                      />
+                      <span className="w-8 text-right">{Math.round(ch.val * 100)}%</span>
+                    </label>
+                  ))}
                 </div>
 
                 {bgmEnabled && currentTrackTitle && (
@@ -312,9 +387,8 @@ export function App() {
               onClick={() => setShowLog((v) => !v)}
               aria-pressed={showLog}
               title="Toggle battle log"
-              className={`xl:hidden ds-btn ds-focus-ring px-2.5 py-1.5 gap-1.5 cursor-pointer ${
-                showLog ? 'ds-btn-secondary text-[#3B82F6]' : 'ds-btn-ghost'
-              }`}
+              className={`xl:hidden ds-btn ds-focus-ring px-2.5 py-1.5 gap-1.5 cursor-pointer ${showLog ? 'ds-btn-secondary text-[#3B82F6]' : 'ds-btn-ghost'
+                }`}
             >
               <PixelLogIcon className="h-4 w-4" />
               <span className="hidden sm:inline text-xs font-semibold">Log</span>
@@ -370,9 +444,8 @@ export function App() {
           }
         >
           <div
-            className={`flex flex-col gap-2 lg:grid lg:h-full lg:min-h-0 ${
-              showRightColumn ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : 'lg:grid-cols-1'
-            } xl:grid-cols-[240px_minmax(0,1fr)_320px]`}
+            className={`flex flex-col gap-2 lg:grid lg:h-full lg:min-h-0 ${showRightColumn ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : 'lg:grid-cols-1'
+              } xl:grid-cols-[240px_minmax(0,1fr)_320px]`}
           >
             <div className="hidden xl:block h-full min-h-0">
               <PartyPanel variant="vertical" />

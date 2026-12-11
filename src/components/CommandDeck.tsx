@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { toCalcFromOpponentIntel, toCalcFromPokemonView } from '../ai/BaseAI';
+import { pokemonAudio } from '../audio/PokemonAudioEngine';
 import { estimateGen5Damage } from '../engine/DamageCalc';
 import { getTypeEffectiveness, TYPE_COLORS } from '../engine/Gen5Data';
 import { getIconSpriteUrl } from '../graphics/SpriteResolver';
@@ -120,10 +121,11 @@ export function PartyPanel({ variant = 'horizontal' }: { variant?: 'vertical' | 
 }
 
 export function CommandDeck() {
-  const { phase, choiceState, playerTeam, opponentIntel, visualState, stageEffect, aiThinking, submitPlayerAction } =
+  const { phase, speed, choiceState, playerTeam, opponentIntel, visualState, stageEffect, aiThinking, submitPlayerAction } =
     useBattleStore(
       useShallow((s) => ({
         phase: s.phase,
+        speed: s.speed,
         choiceState: s.choiceState,
         playerTeam: s.playerTeam,
         opponentIntel: s.opponentIntel,
@@ -139,9 +141,58 @@ export function CommandDeck() {
   const activePlayer = useMemo(() => playerTeam.find((p) => p.active) ?? null, [playerTeam]);
   const activeOpponent = useMemo(() => opponentIntel.find((o) => o.active) ?? null, [opponentIntel]);
 
-  // Keyboard shortcuts: 1-4 for moves, Shift+1-6 (or 1-6 during forced switch) for switches
+  const [mobileTab, setMobileTab] = useState<'fight' | 'party'>('fight');
+  const effectiveMobileTab = choiceState.mustSwitch ? 'party' : mobileTab;
+
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
   useEffect(() => {
-    if (!canInteract) return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const caption = stageEffect.caption;
+  const instantReveal = reducedMotion || speed === 'instant';
+  const [reveal, setReveal] = useState<{ text: string; count: number }>({
+    text: caption,
+    count: caption.length,
+  });
+
+  useEffect(() => {
+    if (instantReveal || !caption) return;
+    let count = 0;
+    const stepMs = speed === 'fast' ? 9 : 18;
+    const id = setInterval(() => {
+      count += 1;
+      setReveal({ text: caption, count });
+      if (count % 4 === 1 && caption[count - 1] && caption[count - 1] !== ' ') {
+        pokemonAudio.sfxTextBlip();
+      }
+      if (count >= caption.length) {
+        clearInterval(id);
+      }
+    }, stepMs);
+    return () => clearInterval(id);
+  }, [caption, instantReveal, speed]);
+
+  const completeTypewriter = useCallback(() => {
+    if (!instantReveal) {
+      setReveal({ text: caption, count: caption.length });
+    }
+  }, [caption, instantReveal]);
+
+  const revealedCount = instantReveal ? caption.length : reveal.text === caption ? reveal.count : 0;
+  const displayedCaption = caption.slice(0, revealedCount);
+  const isTyping = !instantReveal && revealedCount < caption.length;
+
+  // Keyboard shortcuts: Space/Enter skips dialogue reveal; 1-4 moves, Shift+1-6 (or 1-6 forced) switches
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
@@ -149,9 +200,15 @@ export function CommandDeck() {
       }
       if (e.ctrlKey || e.altKey || e.metaKey) return;
 
+      if (e.code === 'Space' || e.code === 'Enter') {
+        completeTypewriter();
+      }
+
+      if (!canInteract) return;
       const codeMatch = /^Digit([1-6])$/.exec(e.code) || /^Numpad([1-6])$/.exec(e.code);
       if (!codeMatch) return;
       const num = Number(codeMatch[1]);
+      completeTypewriter();
 
       if (e.shiftKey || choiceState.mustSwitch) {
         if (choiceState.canSwitchSlots.includes(num)) {
@@ -172,7 +229,7 @@ export function CommandDeck() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canInteract, choiceState, submitPlayerAction]);
+  }, [canInteract, choiceState, completeTypewriter, submitPlayerAction]);
 
   const moveEstimates = useMemo(() => {
     const field = visualState?.field;
@@ -220,18 +277,50 @@ export function CommandDeck() {
       {/* Compact Command Panel (Merged Pixel Dialogue + 2×2 Moves) */}
       <div className="ds-window overflow-hidden">
         {/* Battle Dialogue Box (Allowed Silkscreen Pixel Font Location) */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#263045] bg-[#1A2333] px-4 py-2 text-[#E6EAF2]">
+        <div
+          onClick={completeTypewriter}
+          title={isTyping ? 'Click or press Space to finish text' : undefined}
+          className="flex items-center justify-between gap-2 border-b border-[#263045] bg-[#1A2333] px-4 py-2 text-[#E6EAF2] cursor-pointer select-none"
+        >
           <div className="flex items-center gap-2 min-w-0">
             <span className="truncate font-pixel text-sm leading-tight">
-              {stageEffect.caption}
+              {displayedCaption}
             </span>
-            {canInteract && (
+            {(canInteract || isTyping) && (
               <span aria-hidden="true" className="animate-ds-cursor text-[#3B82F6] text-xs shrink-0">
                 ▼
               </span>
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {/* Compact Mobile Fight / Pokémon Tabs (< 1024px only) */}
+            <div role="group" aria-label="Command mode" className="lg:hidden inline-flex rounded-md border border-[#263045] bg-[#0B0F17] p-0.5">
+              <button
+                type="button"
+                disabled={choiceState.mustSwitch}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMobileTab('fight');
+                }}
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                  effectiveMobileTab === 'fight' ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8]'
+                } ${choiceState.mustSwitch ? 'opacity-40 cursor-not-allowed' : ''}`}
+              >
+                Fight
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMobileTab('party');
+                }}
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                  effectiveMobileTab === 'party' ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8]'
+                }`}
+              >
+                Pokémon
+              </button>
+            </div>
             {choiceState.trapped && (
               <span className="rounded border border-[#EF4444]/50 bg-[#EF4444]/10 px-2 py-0.5 text-xs font-semibold text-[#FCA5A5]">
                 Trapped
@@ -245,77 +334,79 @@ export function CommandDeck() {
           </div>
         </div>
 
-        {/* 2×2 Attack Move Grid */}
-        {!choiceState.mustSwitch ? (
-          <div className="grid grid-cols-2 gap-2 p-2">
-            {choiceState.moves.map((m, idx) => {
-              const tc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
-              const disabled = !canInteract || m.disabled || m.pp <= 0;
-              const { effBadge, dmgLabel, dmgTooltip, displayBP } = moveEstimates[idx] ?? {
-                effBadge: null,
-                dmgLabel: null,
-                dmgTooltip: '',
-                displayBP: m.basePower,
-              };
+        {/* 2×2 Attack Move Grid (hidden on < 1024px when Pokémon tab is selected) */}
+        <div className={effectiveMobileTab === 'party' ? 'hidden lg:block' : 'block'}>
+          {!choiceState.mustSwitch ? (
+            <div className="grid grid-cols-2 gap-2 p-2">
+              {choiceState.moves.map((m, idx) => {
+                const tc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
+                const disabled = !canInteract || m.disabled || m.pp <= 0;
+                const { effBadge, dmgLabel, dmgTooltip, displayBP } = moveEstimates[idx] ?? {
+                  effBadge: null,
+                  dmgLabel: null,
+                  dmgTooltip: '',
+                  displayBP: m.basePower,
+                };
 
-              return (
-                <button
-                  key={`${m.id}-${idx}`}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => void submitPlayerAction(`move ${idx + 1}`)}
-                  title={`${m.name} (${m.type} • ${m.category} • BP ${displayBP || '—'} • Acc ${
-                    m.accuracy === true ? '—' : `${m.accuracy}%`
-                  })${dmgTooltip}${m.shortDesc ? `\n${m.shortDesc}` : ''}`}
-                  style={{ borderTopWidth: '3px', borderTopColor: disabled ? '#263045' : tc.hex }}
-                  className={`ds-focus-ring flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
-                    disabled
-                      ? 'border-[#263045] bg-[#131A26] opacity-45 cursor-not-allowed'
-                      : 'border-[#263045] bg-[#1A2333] hover:border-[#3B82F6] hover:bg-[#212C40] cursor-pointer'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="hidden sm:inline-block rounded bg-[#0B0F17] px-1.5 py-0.5 text-xs font-semibold text-[#8A94A8]">
-                        {idx + 1}
-                      </span>
-                      <span className="font-semibold text-sm text-[#E6EAF2] leading-tight truncate">
-                        {m.name}
+                return (
+                  <button
+                    key={`${m.id}-${idx}`}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => void submitPlayerAction(`move ${idx + 1}`)}
+                    title={`${m.name} (${m.type} • ${m.category} • BP ${displayBP || '—'} • Acc ${
+                      m.accuracy === true ? '—' : `${m.accuracy}%`
+                    })${dmgTooltip}${m.shortDesc ? `\n${m.shortDesc}` : ''}`}
+                    style={{ borderTopWidth: '3px', borderTopColor: disabled ? '#263045' : tc.hex }}
+                    className={`ds-focus-ring flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
+                      disabled
+                        ? 'border-[#263045] bg-[#131A26] opacity-45 cursor-not-allowed'
+                        : 'border-[#263045] bg-[#1A2333] hover:border-[#3B82F6] hover:bg-[#212C40] cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="hidden sm:inline-block rounded bg-[#0B0F17] px-1.5 py-0.5 text-xs font-semibold text-[#8A94A8]">
+                          {idx + 1}
+                        </span>
+                        <span className="font-semibold text-sm text-[#E6EAF2] leading-tight truncate">
+                          {m.name}
+                        </span>
+                      </div>
+                      {effBadge && (
+                        <span className={`shrink-0 rounded border px-1.5 py-0 text-xs font-semibold ${effBadge.cls}`}>
+                          {effBadge.label}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`rounded px-1.5 py-0.5 text-xs font-semibold leading-none ${tc.bg} ${tc.text}`}>
+                          {m.type}
+                        </span>
+                        <span className="text-xs text-[#8A94A8] truncate">
+                          {dmgLabel ?? (m.category === 'Status' ? 'Status' : `BP ${displayBP || '—'}`)}
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-[#E6EAF2] shrink-0 tabular-nums">
+                        {m.pp}/{m.maxpp}
                       </span>
                     </div>
-                    {effBadge && (
-                      <span className={`shrink-0 rounded border px-1.5 py-0 text-xs font-semibold ${effBadge.cls}`}>
-                        {effBadge.label}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={`rounded px-1.5 py-0.5 text-xs font-semibold leading-none ${tc.bg} ${tc.text}`}>
-                        {m.type}
-                      </span>
-                      <span className="text-xs text-[#8A94A8] truncate">
-                        {dmgLabel ?? (m.category === 'Status' ? 'Status' : `BP ${displayBP || '—'}`)}
-                      </span>
-                    </div>
-                    <span className="text-xs font-semibold text-[#E6EAF2] shrink-0 tabular-nums">
-                      {m.pp}/{m.maxpp}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="px-4 py-3 text-sm font-semibold text-[#F5B53F]">
-            Choose a replacement Pokémon from the party panel (Keys 1–6).
-          </div>
-        )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="px-4 py-3 text-sm font-semibold text-[#F5B53F]">
+              Choose a replacement Pokémon from the party panel (Keys 1–6).
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Horizontal Party Strip on < 1280px screens */}
-      <div className="xl:hidden">
+      {/* Horizontal Party Strip: always shown on 1024-1279px, or on < 1024px when Pokémon tab is active */}
+      <div className={effectiveMobileTab === 'party' ? 'block xl:hidden' : 'hidden lg:block xl:hidden'}>
         <PartyPanel variant="horizontal" />
       </div>
     </div>

@@ -4,6 +4,7 @@ import { aiClient } from '../ai/AIClient';
 import { pokemonAudio } from '../audio/PokemonAudioEngine';
 import { BattleSession } from '../engine/BattleSession';
 import { dex5, TYPE_COLORS } from '../engine/Gen5Data';
+import { getDefaultArenaForDifficulty } from '../graphics/ArenaConfig';
 import type { ActiveVfxTrigger } from '../graphics/MoveVfxCanvas';
 import { preloadTeamSprites } from '../graphics/SpriteResolver';
 import { loadCareerStats, recordBattleResult, type CareerStatsMap } from './careerStats';
@@ -20,6 +21,7 @@ import type {
   ActiveChoiceState,
   AIDifficulty,
   AnimationEvent,
+  ArenaTimeOfDay,
   BattleArenaId,
   BattleLogEntry,
   BattlePhase,
@@ -28,6 +30,7 @@ import type {
   OpponentIntelSlot,
   PlaybackSpeed,
   PokemonView,
+  TrainerPortraitStyle,
   VisualStageState,
 } from '../types/battle';
 
@@ -60,10 +63,13 @@ interface BattleStoreState {
   difficulty: AIDifficulty;
   speed: PlaybackSpeed;
   arena: BattleArenaId;
+  timeOfDay: ArenaTimeOfDay;
+  trainerPortraitStyle: TrainerPortraitStyle;
   teamPreviewEnabled: boolean;
   movingCamera: boolean;
   sfxEnabled: boolean;
   bgmEnabled: boolean;
+  masterVolume: number;
   sfxVolume: number;
   bgmVolume: number;
   volume: number;
@@ -92,10 +98,13 @@ interface BattleStoreState {
   setDifficulty: (d: AIDifficulty) => void;
   setSpeed: (s: PlaybackSpeed) => void;
   setArena: (a: BattleArenaId) => void;
+  setTimeOfDay: (t: ArenaTimeOfDay) => void;
+  setTrainerPortraitStyle: (s: TrainerPortraitStyle) => void;
   setTeamPreviewEnabled: (v: boolean) => void;
   setMovingCamera: (v: boolean) => void;
   setSfxEnabled: (v: boolean) => void;
   setBgmEnabled: (v: boolean) => void;
+  setMasterVolume: (v: number) => void;
   setSfxVolume: (v: number) => void;
   setBgmVolume: (v: number) => void;
   setVolume: (v: number) => void;
@@ -118,6 +127,23 @@ let vfxCounter = 0;
 let calloutCounter = 0;
 let logCounter = 0;
 
+export type StageEventAnimator = (
+  ev: AnimationEvent,
+  trigger: ActiveVfxTrigger | null,
+  speed: PlaybackSpeed,
+  onImpact?: () => void
+) => Promise<void>;
+
+let stageAnimator: StageEventAnimator | null = null;
+
+/**
+ * Registers the mounted BattleStage VFX + camera animator bridge so battle event
+ * playback awaits real Canvas/Camera Promises and syncs hit SFX to impact frames.
+ */
+export function registerStageAnimator(animator: StageEventAnimator | null): void {
+  stageAnimator = animator;
+}
+
 const STAT_LABEL: Record<string, string> = {
   atk: 'Atk',
   def: 'Def',
@@ -128,7 +154,7 @@ const STAT_LABEL: Record<string, string> = {
   evasion: 'Eva',
 };
 
-const ARENAS: BattleArenaId[] = ['grassland', 'cave', 'city', 'league', 'desert', 'snow'];
+const ANIMATED_EVENT_TYPES = new Set(['MOVE', 'DAMAGE', 'SWITCH', 'HEAL', 'STATUS', 'BOOST', 'FAINT']);
 
 const DEFAULT_CHOICE_STATE: ActiveChoiceState = {
   requestType: 'wait',
@@ -422,6 +448,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
       let cameraFocus: 'neutral' | 'p1' | 'p2' = 'neutral';
       let stageDim: StageDimState | undefined;
       let vfxTrigger: ActiveVfxTrigger | null = null;
+      let onImpactCallback: (() => void) | undefined;
       let logTone: LogTone = 'info';
       let logText = '';
 
@@ -494,6 +521,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
             kind: 'hit',
             side: ev.side,
             isCrit: ev.isCrit,
+            effectiveness: ev.effectiveness,
           };
           const prevMon = ev.side === 'p1' ? curVisual?.p1Active : curVisual?.p2Active;
           const deltaPct = prevMon ? Math.max(0, Math.round(prevMon.hpPercent - ev.hpPercent)) : 0;
@@ -502,12 +530,17 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
           if (ev.effectiveness === 'super') pushCallout(runId, ev.side, 'SUPER!', 'effective');
           else if (ev.effectiveness === 'resisted') pushCallout(runId, ev.side, 'RESISTED', 'damage');
 
+          let playImpactSfx = () => {};
           if (speed !== 'instant') {
-            pokemonAudio.sfxHit(ev.effectiveness, ev.isCrit);
-            if (ev.side === 'p1' && prevMon && prevMon.hpPercent > 20 && ev.hpPercent > 0 && ev.hpPercent <= 20) {
-              pokemonAudio.sfxLowHpWarning();
-            }
+            playImpactSfx = () => {
+              if (runId !== battleRunCounter) return;
+              pokemonAudio.sfxHit(ev.effectiveness, ev.isCrit);
+              if (ev.side === 'p1' && prevMon && prevMon.hpPercent > 20 && ev.hpPercent > 0 && ev.hpPercent <= 20) {
+                pokemonAudio.sfxLowHpWarning();
+              }
+            };
           }
+          onImpactCallback = playImpactSfx;
           break;
         }
 
@@ -617,7 +650,24 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
         },
       }));
 
-      await sleep(getDelayForEvent(ev, speed));
+      let impactFired = false;
+      const fireImpactOnce = () => {
+        if (impactFired) return;
+        impactFired = true;
+        onImpactCallback?.();
+      };
+
+      if (speed !== 'instant' && stageAnimator && ANIMATED_EVENT_TYPES.has(ev.type)) {
+        const capMs = speed === 'fast' ? 800 : 1400;
+        await Promise.race([
+          stageAnimator(ev, vfxTrigger, speed, fireImpactOnce).catch(() => undefined),
+          sleep(capMs),
+        ]);
+        fireImpactOnce();
+      } else {
+        fireImpactOnce();
+        await sleep(getDelayForEvent(ev, speed));
+      }
     }
 
     if (runId !== battleRunCounter || !activeSession) return;
@@ -722,8 +772,8 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     options?: { fixedArena?: BattleArenaId; isDailyRun?: boolean }
   ) {
     if (runId !== battleRunCounter) return;
-    const { teamPreviewEnabled } = get();
-    const chosenArena = options?.fixedArena ?? ARENAS[Math.floor(Math.random() * ARENAS.length)];
+    const { teamPreviewEnabled, difficulty } = get();
+    const chosenArena = options?.fixedArena ?? getDefaultArenaForDifficulty(difficulty);
 
     preloadTeamSprites(matchup.p1Team, matchup.p2Team);
 
@@ -770,10 +820,13 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     difficulty: 'normal',
     speed: 'normal',
     arena: 'grassland',
+    timeOfDay: 'day',
+    trainerPortraitStyle: 'full',
     teamPreviewEnabled: true,
     movingCamera: true,
     sfxEnabled: pokemonAudio.sfxEnabled,
     bgmEnabled: pokemonAudio.bgmEnabled,
+    masterVolume: pokemonAudio.masterVolume,
     sfxVolume: pokemonAudio.sfxVolume,
     bgmVolume: pokemonAudio.bgmVolume,
     volume: pokemonAudio.sfxVolume,
@@ -802,6 +855,8 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     setDifficulty: (d) => set({ difficulty: d }),
     setSpeed: (s) => set({ speed: s }),
     setArena: (a) => set({ arena: a }),
+    setTimeOfDay: (t) => set({ timeOfDay: t }),
+    setTrainerPortraitStyle: (s) => set({ trainerPortraitStyle: s }),
     setTeamPreviewEnabled: (v) => set({ teamPreviewEnabled: v }),
     setMovingCamera: (v) => set({ movingCamera: v }),
     setSfxEnabled: (v) => {
@@ -811,6 +866,10 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     setBgmEnabled: (v) => {
       pokemonAudio.setBgmEnabled(v);
       set({ bgmEnabled: v, currentTrackTitle: pokemonAudio.getCurrentTrack()?.title ?? null });
+    },
+    setMasterVolume: (v) => {
+      pokemonAudio.setMasterVolume(v);
+      set({ masterVolume: v });
     },
     setSfxVolume: (v) => {
       pokemonAudio.setSfxVolume(v);

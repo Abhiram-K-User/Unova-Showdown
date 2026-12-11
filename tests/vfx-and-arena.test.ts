@@ -3,6 +3,7 @@ import { pokemonAudio } from '../src/audio/PokemonAudioEngine';
 import { ARENA_CONFIGS, getDefaultArenaForDifficulty } from '../src/graphics/ArenaConfig';
 import { BattleCameraController } from '../src/graphics/BattleCameraController';
 import { resolveMoveVfx, TYPE_VFX_PALETTE } from '../src/graphics/VfxRegistry';
+import { registerStageAnimator, useBattleStore } from '../src/store/useBattleStore';
 import type { BattleArenaId } from '../src/types/battle';
 
 describe('Data-Driven VFX Registry, Arena Configs & Web Audio Synth', () => {
@@ -62,8 +63,22 @@ describe('Data-Driven VFX Registry, Arena Configs & Web Audio Synth', () => {
     expect(resolveMoveVfx('growl', 'Normal', 'Status').archetype).toBe('status');
   });
 
-  it('provides valid ArenaConfig objects for every BattleArenaId including Chargestone Cavern and Route 10', () => {
-    const ids: BattleArenaId[] = ['grassland', 'cave', 'city', 'league', 'desert', 'snow'];
+  it('maps Phase 2 moves across all 17 types to expressive variants', () => {
+    expect(resolveMoveVfx('dracometeor', 'Dragon', 'Special')).toMatchObject({ archetype: 'projectile', variant: 'ribbon' });
+    expect(resolveMoveVfx('blizzard', 'Ice', 'Special')).toMatchObject({ archetype: 'area', variant: 'blizzard' });
+    expect(resolveMoveVfx('leafstorm', 'Grass', 'Special')).toMatchObject({ archetype: 'area', variant: 'cyclone' });
+    expect(resolveMoveVfx('psychic', 'Psychic', 'Special')).toMatchObject({ archetype: 'projectile', variant: 'rings' });
+    expect(resolveMoveVfx('shadowball', 'Ghost', 'Special')).toMatchObject({ archetype: 'projectile', variant: 'wisps' });
+    expect(resolveMoveVfx('sludgebomb', 'Poison', 'Special')).toMatchObject({ archetype: 'projectile', variant: 'bubbles' });
+    expect(resolveMoveVfx('rockslide', 'Rock', 'Physical')).toMatchObject({ archetype: 'area', variant: 'boulders' });
+    expect(resolveMoveVfx('bugbuzz', 'Bug', 'Special')).toMatchObject({ archetype: 'projectile', variant: 'sonic' });
+    expect(resolveMoveVfx('flashcannon', 'Steel', 'Special')).toMatchObject({ archetype: 'beam', variant: 'metallic' });
+    expect(resolveMoveVfx('crunch', 'Dark', 'Physical')).toMatchObject({ archetype: 'contact', variant: 'slash' });
+    expect(resolveMoveVfx('hurricane', 'Flying', 'Special')).toMatchObject({ archetype: 'area', variant: 'cyclone' });
+  });
+
+  it('provides valid ArenaConfig objects for all 8 BattleArenaIds and tier-matched default arenas', () => {
+    const ids: BattleArenaId[] = ['grassland', 'forest', 'subway', 'cave', 'city', 'league', 'desert', 'snow'];
     for (const id of ids) {
       const cfg = ARENA_CONFIGS[id];
       expect(cfg).toBeDefined();
@@ -72,9 +87,29 @@ describe('Data-Driven VFX Registry, Arena Configs & Web Audio Synth', () => {
       expect(cfg.rimColor.length).toBeGreaterThan(0);
     }
     expect(getDefaultArenaForDifficulty('easy')).toBe('grassland');
-    expect(getDefaultArenaForDifficulty('hard')).toBe('cave');
+    expect(getDefaultArenaForDifficulty('normal')).toBe('forest');
+    expect(getDefaultArenaForDifficulty('hard')).toBe('subway');
     expect(getDefaultArenaForDifficulty('master')).toBe('league');
   });
+
+  it('supports timeOfDay, masterVolume, trainerPortraitStyle, and tier default arena in store', async () => {
+    const store = useBattleStore.getState();
+    store.setTimeOfDay('dusk');
+    expect(useBattleStore.getState().timeOfDay).toBe('dusk');
+    store.setTrainerPortraitStyle('vs');
+    expect(useBattleStore.getState().trainerPortraitStyle).toBe('vs');
+    store.setMasterVolume(0.65);
+    expect(useBattleStore.getState().masterVolume).toBeCloseTo(0.65);
+
+    store.setDifficulty('hard');
+    store.setSpeed('instant');
+    store.setTeamPreviewEnabled(false);
+    await store.startNewBattle('tier-arena-test');
+    expect(useBattleStore.getState().arena).toBe('subway');
+
+    registerStageAnimator(null);
+    useBattleStore.getState().returnToSetup();
+  }, 15000);
 
   it('safely invokes synthesized SFX and low-HP loop helpers without throwing in headless env', () => {
     expect(() => {

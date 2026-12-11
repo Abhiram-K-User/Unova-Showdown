@@ -57,6 +57,8 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
               <ul className="space-y-1 text-xs text-[#E6EAF2]">
                 <li>• Authentic Gen 5 simulation engine</li>
                 <li>• 4 AI tiers (Easy to 2-ply Master)</li>
+                <li>• 8 painterly arenas with Day/Dusk/Night</li>
+                <li>• 17-type Canvas 2D VFX &amp; Web Audio SFX</li>
                 <li>• Deterministic Daily Seeded Challenge</li>
                 <li>• Showdown Gen 5 team export import</li>
               </ul>
@@ -65,7 +67,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
             <div className="ds-well p-4 space-y-2">
               <div className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A94A8]">Tech Stack</div>
               <div className="flex flex-wrap gap-1.5 text-xs">
-                {['React 19', 'TypeScript', 'Tailwind CSS', '@pkmn/sim', 'Zustand', 'Vite'].map((tech) => (
+                {['React 19', 'TypeScript', 'Tailwind CSS', '@pkmn/sim', 'Canvas 2D', 'Web Audio API', 'Zustand', 'Vite'].map((tech) => (
                   <span
                     key={tech}
                     className="rounded-md border border-[#263045] bg-[#131A26] px-2 py-0.5 text-xs text-[#E6EAF2]"
@@ -80,8 +82,9 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
           <div className="ds-well p-4 space-y-1 text-xs text-[#8A94A8]">
             <div className="font-semibold uppercase tracking-[0.08em]">Credits</div>
             <p>
-              Battle engine &amp; Pokémon sprites/audio via Pokémon Showdown &amp; PokéAPI. Trainer sprites from Gen 5
-              Unova sources. Typography via Google Fonts (Inter &amp; Silkscreen).
+              Original procedural Web Audio API sound effects, 5-layer pixel-art arenas, and Canvas 2D move VFX
+              authored in-project. Battle engine, Pokémon sprites, &amp; battle music via Pokémon Showdown; Pokémon
+              cries via PokéAPI. Typography via Google Fonts (Inter &amp; Silkscreen).
             </p>
           </div>
         </div>
