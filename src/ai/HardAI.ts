@@ -2,8 +2,12 @@ import type { AIRequestPayload } from '../engine/BattleSession';
 import { estimateEffectiveSpeed, estimateGen5Damage } from '../engine/DamageCalc';
 import {
   chooseBestTeamPreviewLead,
+  evaluateActiveMatchup,
   getLegalMoveIndices,
   getLegalSwitchSlots,
+  isBlockedBySubstituteGen5,
+  isMultiHitMove,
+  isStatusBlockedByAbilityOrType,
   scoreSwitchCandidate,
   toCalcFromOpponentIntel,
   toCalcFromPokemonView,
@@ -107,6 +111,7 @@ export function rankHardAIActions(payload: AIRequestPayload): ScoredAction[] {
   const oppRemainingCount = payload.opponentIntel.filter((s) => !s.fainted).length;
   const aiRemainingCount = payload.aiTeam.filter((s) => !s.fainted).length;
   const oppHasSleep = payload.opponentIntel.some((s) => s.status === 'slp');
+  const oppHasSub = opp.volatiles.includes('substitute');
   const hasChoiceItem = aiActive.item.startsWith('Choice');
 
   for (const idx of legalIndices) {
@@ -129,10 +134,21 @@ export function rankHardAIActions(payload: AIRequestPayload): ScoredAction[] {
         score = expectedDmg;
 
         const isPriority = m.priority > 0;
+        const multiHit = isMultiHitMove(m.id);
         const canKO = dmg.minPercent >= opp.hpPercent;
         const likelyKO = dmg.avgPercent >= opp.hpPercent;
 
-        if (canKO && (aiFaster || isPriority || maxIncomingPct < aiActive.hpPercent)) {
+        if (oppHasSub) {
+          // Single-hit moves are absorbed by Substitute; prioritize breaking it cleanly
+          if (multiHit) {
+            score += 32;
+            if (likelyKO && (aiFaster || isPriority)) score += 60;
+          } else if (dmg.minPercent >= 25) {
+            score += 22;
+          } else if (dmg.avgPercent >= 25) {
+            score += 16;
+          }
+        } else if (canKO && (aiFaster || isPriority || maxIncomingPct < aiActive.hpPercent)) {
           score += 110;
           if (isPriority && !aiFaster) score += 25;
         } else if (likelyKO && (aiFaster || isPriority)) {
@@ -160,7 +176,11 @@ export function rankHardAIActions(payload: AIRequestPayload): ScoredAction[] {
     } else {
       // Tactical Status / Utility / Hazards / Setup / Recovery
       const id = m.id;
-      if (id === 'stealthrock') {
+      if (oppHasSub && isBlockedBySubstituteGen5(id)) {
+        score = -120;
+      } else if (isStatusBlockedByAbilityOrType(id, opp)) {
+        score = -100;
+      } else if (id === 'stealthrock') {
         score =
           !payload.opponentSideConditions.stealthRock && oppRemainingCount >= 3
             ? maxIncomingPct < aiActive.hpPercent
@@ -228,6 +248,12 @@ export function rankHardAIActions(payload: AIRequestPayload): ScoredAction[] {
         score = hasToxicOrLefties && !aiActive.volatiles.includes('protect') ? 30 : -45;
       } else if (id === 'taunt') {
         score = !opp.volatiles.includes('taunt') ? 32 : -70;
+      } else if (id === 'leechseed') {
+        score = !opp.volatiles.includes('leechseed') && !opp.types.includes('Grass') ? 46 : -90;
+      } else if (id === 'roar' || id === 'whirlwind') {
+        const oppBoostTotal =
+          (opp.boosts.atk || 0) + (opp.boosts.spa || 0) + (opp.boosts.spe || 0) + (opp.boosts.def || 0);
+        score = oppRemainingCount >= 2 && (oppHasSub || oppBoostTotal >= 2) ? 54 : -35;
       } else if (id === 'reflect' && payload.aiSideConditions.reflect === 0) {
         score = 45;
       } else if (id === 'lightscreen' && payload.aiSideConditions.lightScreen === 0) {
@@ -240,20 +266,36 @@ export function rankHardAIActions(payload: AIRequestPayload): ScoredAction[] {
     actions.push({ choice: `move ${idx}`, score });
   }
 
-  // Evaluate tactical switches only when we are clearly losing the active 1v1 and a healthy resist exists
+  // Evaluate tactical switches using 1v1 matchup differential + anti-oscillation guard
   if (!payload.trapped && switchSlots.length > 0) {
     const bestMoveScore = Math.max(...actions.map((a) => a.score));
     const currentBoosts =
       (aiActive.boosts.atk || 0) + (aiActive.boosts.spa || 0) + (aiActive.boosts.spe || 0);
-    const currentDanger = maxIncomingPct >= aiActive.hpPercent * 0.9 && !aiFaster;
-    const heavilyOutmatched = maxIncomingPct > 65 && bestMoveScore < 32;
+    const matchup = evaluateActiveMatchup(aiActive, opp, payload.moves, payload);
+    const consecutiveSwitches = payload.consecutiveAISwitches ?? 0;
+    const lastSwitchedOut = payload.lastAISwitchedOutSpecies ?? null;
 
-    if (currentBoosts <= 0 && (currentDanger || heavilyOutmatched || bestMoveScore < 15)) {
+    if (
+      matchup.choiceLockedBad ||
+      (currentBoosts <= 0 && (matchup.isBadMatchup || bestMoveScore < 22))
+    ) {
+      const baseThreshold = matchup.choiceLockedBad
+        ? 18
+        : Math.max(24, 72 - matchup.matchupSeverity * 0.55);
+
       for (const s of switchSlots) {
         const mon = payload.aiTeam[s - 1];
         const swScore = scoreSwitchCandidate(mon, opp, payload);
-        // Require a strong matchup upgrade so AI doesn't endlessly pivot
-        const adjusted = swScore - 62 + (currentDanger ? 22 : 0);
+        let adjusted = swScore - baseThreshold;
+
+        // Anti-oscillation: avoid consecutive voluntary switches unless facing immediate OHKO or Choice-lock
+        if (!matchup.immediateOHKODanger && !matchup.choiceLockedBad) {
+          if (consecutiveSwitches === 1) adjusted -= 32;
+          else if (consecutiveSwitches >= 2) adjusted -= 70;
+          if (lastSwitchedOut && mon.species === lastSwitchedOut) {
+            adjusted -= 45;
+          }
+        }
         actions.push({ choice: `switch ${s}`, score: adjusted });
       }
     }

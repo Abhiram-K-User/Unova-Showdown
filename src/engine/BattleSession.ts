@@ -42,6 +42,9 @@ export interface AIRequestPayload {
   // Optional unmasked snapshot & queued P1 decision for Champion/Master difficulty
   cheatLookaheadSnapshot?: AnyObject;
   cheatQueuedPlayerChoice?: string;
+  // Voluntary switch tracking to prevent AI switch oscillation
+  consecutiveAISwitches?: number;
+  lastAISwitchedOutSpecies?: string | null;
 }
 
 function inferPlausibleStabMove(type: string, preferPhys: boolean): { id: string; name: string; pp: number } {
@@ -199,6 +202,8 @@ export class BattleSession {
   private logCursor = 0;
   private p2IntelByName = new Map<string, OpponentIntelSlot>();
   private p1IntelByName = new Map<string, OpponentIntelSlot>();
+  private consecutiveAISwitches = 0;
+  private lastAISwitchedOutSpecies: string | null = null;
   public readonly teamPreviewEnabled: boolean;
 
   constructor(config: BattleSessionConfig) {
@@ -566,6 +571,13 @@ export class BattleSession {
     const aiActive = aiTeam.find((p) => p.active) || null;
     const opponentIntel = Array.from(this.p1IntelByName.values()).sort((a, b) => a.slot - b.slot);
     const opponentActive = opponentIntel.find((s) => s.active) || null;
+    const p1ActiveReal = this.battle.p1.active[0];
+    if (opponentActive && p1ActiveReal && !p1ActiveReal.fainted) {
+      opponentActive.volatiles = Object.keys(p1ActiveReal.volatiles || {});
+      opponentActive.hpPercent =
+        p1ActiveReal.maxhp > 0 ? (p1ActiveReal.hp / p1ActiveReal.maxhp) * 100 : 0;
+      opponentActive.status = (p1ActiveReal.status || null) as StatusId | null;
+    }
 
     let requestType: AIRequestPayload['requestType'] = 'wait';
     let trapped = false;
@@ -618,6 +630,8 @@ export class BattleSession {
       fairLookaheadSnapshot,
       cheatLookaheadSnapshot,
       cheatQueuedPlayerChoice,
+      consecutiveAISwitches: this.consecutiveAISwitches,
+      lastAISwitchedOutSpecies: this.lastAISwitchedOutSpecies,
     };
   }
 
@@ -676,7 +690,24 @@ export class BattleSession {
   }
 
   public submitAIChoice(choice: string): boolean {
+    const req = this.battle.p2.activeRequest as AnyObject | null;
+    const trimmed = choice.trim();
+    const isVoluntarySwitch =
+      Boolean(req && !req.forceSwitch && !req.teamPreview) && trimmed.startsWith('switch ');
+    const prevActiveSpecies = this.battle.p2.active[0]?.species.name ?? null;
+
     const ok = this.battle.choose('p2', choice);
+    if (ok) {
+      if (isVoluntarySwitch) {
+        this.consecutiveAISwitches += 1;
+        this.lastAISwitchedOutSpecies = prevActiveSpecies;
+      } else if (trimmed.startsWith('move ')) {
+        this.consecutiveAISwitches = 0;
+        this.lastAISwitchedOutSpecies = null;
+      } else if (req?.forceSwitch) {
+        this.consecutiveAISwitches = 0;
+      }
+    }
     if (!ok && this.needsAIInput()) {
       this.battle.p2.autoChoose();
       if (this.battle.allChoicesDone()) {

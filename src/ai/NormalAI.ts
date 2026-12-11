@@ -4,6 +4,9 @@ import { getTypeEffectiveness } from '../engine/Gen5Data';
 import {
   getLegalMoveIndices,
   getLegalSwitchSlots,
+  isBlockedBySubstituteGen5,
+  isMultiHitMove,
+  isStatusBlockedByAbilityOrType,
   scoreSwitchCandidate,
   toCalcFromOpponentIntel,
   toCalcFromPokemonView,
@@ -45,6 +48,7 @@ export function chooseNormalAIMove(payload: AIRequestPayload, rng: () => number 
 
   const aiCalc = toCalcFromPokemonView(aiActive);
   const oppCalc = toCalcFromOpponentIntel(opp);
+  const oppHasSub = opp.volatiles.includes('substitute');
 
   let bestMoveIdx = legalIndices[0];
   let bestMoveScore = -Infinity;
@@ -55,11 +59,12 @@ export function chooseNormalAIMove(payload: AIRequestPayload, rng: () => number 
     let score = 0;
 
     if (m.category === 'Status') {
-      if (['thunderwave', 'toxic', 'willowisp', 'spore', 'sleeppowder', 'hypnosis', 'stunspore'].includes(m.id)) {
+      if (oppHasSub && isBlockedBySubstituteGen5(m.id)) {
+        score = -120;
+      } else if (isStatusBlockedByAbilityOrType(m.id, opp)) {
+        score = -90;
+      } else if (['thunderwave', 'toxic', 'willowisp', 'spore', 'sleeppowder', 'hypnosis', 'stunspore', 'glare', 'yawn'].includes(m.id)) {
         if (opp.status) score = -40;
-        else if (m.id === 'toxic' && (opp.types.includes('Steel') || opp.types.includes('Poison'))) score = -60;
-        else if (m.id === 'willowisp' && opp.types.includes('Fire')) score = -60;
-        else if (m.id === 'thunderwave' && opp.types.includes('Ground')) score = -60;
         else score = 26;
       } else if (m.id === 'stealthrock' && !payload.opponentSideConditions.stealthRock && payload.turn <= 4) {
         score = 34;
@@ -79,7 +84,14 @@ export function chooseNormalAIMove(payload: AIRequestPayload, rng: () => number 
         defenderLightScreen: payload.opponentSideConditions.lightScreen > 0,
       });
       score = dmg.isImmune ? -100 : dmg.avgPercent * (dmg.estimatedAccuracy / 100);
-      if (dmg.avgPercent >= opp.hpPercent) score += 35;
+      if (!dmg.isImmune) {
+        if (oppHasSub) {
+          if (isMultiHitMove(m.id)) score += 24;
+          else if (dmg.avgPercent >= 25) score += 14;
+        } else if (dmg.avgPercent >= opp.hpPercent) {
+          score += 35;
+        }
+      }
     }
 
     // Small noise so Normal AI isn't 100% deterministic on close ties
@@ -91,7 +103,8 @@ export function chooseNormalAIMove(payload: AIRequestPayload, rng: () => number 
   }
 
   // Consider switching if current active deals very little and takes 2x/4x from opponent STAB
-  if (!payload.trapped && switchSlots.length > 0 && bestMoveScore < 22) {
+  const consecutiveSwitches = payload.consecutiveAISwitches ?? 0;
+  if (!payload.trapped && switchSlots.length > 0 && bestMoveScore < 22 && consecutiveSwitches === 0) {
     const oppThreat = opp.types.some((t) => getTypeEffectiveness(t, aiActive.types) >= 2);
     if (oppThreat) {
       let bestSwitch = -1;

@@ -5,7 +5,9 @@ import { dex5 } from '../engine/Gen5Data';
 import type { OpponentIntelSlot, PokemonView, StatusId } from '../types/battle';
 import {
   chooseBestTeamPreviewLead,
+  evaluateActiveMatchup,
   getLegalSwitchSlots,
+  isBlockedBySubstituteGen5,
   scoreSwitchCandidate,
   toCalcFromOpponentIntel,
   toCalcFromPokemonView,
@@ -232,7 +234,7 @@ function evaluateSimulatedBattleState(sim: Battle): number {
       Math.min(0, p2Act.boosts.spa) +
       Math.min(0, p2Act.boosts.spe);
     score += posBoosts * 24 + negBoosts * 16;
-    if (p2Act.volatiles['substitute']) score += 32;
+    if (p2Act.volatiles['substitute']) score += 45;
   }
 
   if (p1Act && !p1Act.fainted) {
@@ -244,7 +246,7 @@ function evaluateSimulatedBattleState(sim: Battle): number {
       Math.max(0, p1Act.boosts.spd) * 0.65;
     // Escalating penalty for allowing player sweeper to stack boosts
     score -= posBoosts * 28 + (posBoosts >= 2 ? 24 : 0);
-    if (p1Act.volatiles['substitute']) score -= 32;
+    if (p1Act.volatiles['substitute']) score -= 55;
   }
 
   // 4. Post-turn speed control & offensive pressure differential
@@ -443,15 +445,32 @@ export function chooseMasterAIMove(rawPayload: AIRequestPayload): string {
     return hardRanked[0].choice;
   }
 
-  // Take top 4 tactical moves + top 2 switch candidates (if not trapped)
+  const matchup =
+    payload.aiActive && payload.opponentActive
+      ? evaluateActiveMatchup(payload.aiActive, payload.opponentActive, payload.moves, payload)
+      : null;
+  const oppHasSub = Boolean(payload.opponentActive?.volatiles.includes('substitute'));
+  const consecutiveSwitches = payload.consecutiveAISwitches ?? 0;
+  const lastSwitchedOut = payload.lastAISwitchedOutSpecies ?? null;
+
+  // Take top 4 tactical moves (excluding moves guaranteed to fail into Substitute) + top 2 switch candidates
   const candidates: Array<{ choice: string; prior: number }> = [];
   const seen = new Set<string>();
   for (const act of hardRanked) {
+    if (oppHasSub && act.choice.startsWith('move ')) {
+      const idx = Number(act.choice.slice(5));
+      const m = payload.moves[idx - 1];
+      if (m && isBlockedBySubstituteGen5(m.id)) continue;
+    }
     if (!seen.has(act.choice)) {
       seen.add(act.choice);
       candidates.push({ choice: act.choice, prior: act.score });
     }
     if (candidates.length >= 4) break;
+  }
+  if (candidates.length === 0) {
+    candidates.push({ choice: hardRanked[0].choice, prior: hardRanked[0].score });
+    seen.add(hardRanked[0].choice);
   }
 
   if (!payload.trapped && payload.opponentActive) {
@@ -464,10 +483,16 @@ export function chooseMasterAIMove(rawPayload: AIRequestPayload): string {
       .sort((a, b) => b.score - a.score)
       .slice(0, 2);
 
+    const switchPriorOffset = matchup?.choiceLockedBad
+      ? 18
+      : matchup?.isBadMatchup
+        ? 30
+        : 55;
+
     for (const sw of bestSwitches) {
       if (!seen.has(sw.choice)) {
         seen.add(sw.choice);
-        candidates.push({ choice: sw.choice, prior: sw.score - 48 });
+        candidates.push({ choice: sw.choice, prior: sw.score - switchPriorOffset });
       }
     }
   }
@@ -525,7 +550,27 @@ export function chooseMasterAIMove(rawPayload: AIRequestPayload): string {
     if (evalCount > 0) {
       const mean = avgScore / evalCount;
       const priorWeight = useInputRead ? 0.15 : 0.3;
-      const combined = worstCaseScore * 0.45 + mean * 0.55 + cand.prior * priorWeight;
+      let combined = worstCaseScore * 0.45 + mean * 0.55 + cand.prior * priorWeight;
+
+      // Apply voluntary-switch tempo & anti-oscillation penalty so MasterAI commits to attacks
+      // unless the current matchup is genuinely bad or the positional gain is overwhelming.
+      if (cand.choice.startsWith('switch ')) {
+        const swSlot = Number(cand.choice.slice(7));
+        const swMon = payload.aiTeam[swSlot - 1];
+        let switchPenalty = 0;
+        if (!matchup || (!matchup.isBadMatchup && !matchup.choiceLockedBad)) {
+          switchPenalty += 22;
+        }
+        if (!matchup?.immediateOHKODanger && !matchup?.choiceLockedBad) {
+          if (consecutiveSwitches === 1) switchPenalty += 34;
+          else if (consecutiveSwitches >= 2) switchPenalty += 75;
+          if (lastSwitchedOut && swMon?.species === lastSwitchedOut) {
+            switchPenalty += 48;
+          }
+        }
+        combined -= switchPenalty;
+      }
+
       if (combined > bestExpectedValue) {
         bestExpectedValue = combined;
         bestChoice = cand.choice;
