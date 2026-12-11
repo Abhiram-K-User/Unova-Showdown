@@ -253,27 +253,27 @@ function getMoveSpotlightDim(
 
 function getDelayForEvent(ev: AnimationEvent, speed: PlaybackSpeed): number {
   if (speed === 'instant') return 0;
-  const mult = speed === 'fast' ? 0.52 : 1.0;
+  const mult = speed === 'fast' ? 0.42 : 1.0;
   switch (ev.type) {
     case 'TURN':
-      return Math.round(420 * mult);
+      return Math.round(700 * mult);
     case 'SWITCH':
-      return Math.round(800 * mult);
+      return Math.round(1250 * mult);
     case 'MOVE':
-      return Math.round(880 * mult);
+      return Math.round(1250 * mult);
     case 'DAMAGE':
-      return Math.round(740 * mult);
+      return Math.round(1150 * mult);
     case 'FAINT':
-      return Math.round(940 * mult);
+      return Math.round(1350 * mult);
     case 'STATUS':
     case 'BOOST':
     case 'HEAL':
     case 'WEATHER':
-      return Math.round(620 * mult);
+      return Math.round(1050 * mult);
     case 'WIN':
-      return Math.round(700 * mult);
+      return Math.round(1100 * mult);
     default:
-      return Math.round(460 * mult);
+      return Math.round(820 * mult);
   }
 }
 
@@ -289,7 +289,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
     set((prev) => ({
       callouts: [...prev.callouts.slice(-5), { id, side, text, tone }],
     }));
-    const ttl = speed === 'fast' ? 920 : 1550;
+    const ttl = speed === 'fast' ? 920 : 2100;
     setTimeout(() => {
       if (runId !== battleRunCounter) return;
       set((prev) => ({ callouts: prev.callouts.filter((c) => c.id !== id) }));
@@ -336,7 +336,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
           pokemonAudio.sfxBallThrow();
           setTimeout(() => {
             if (runId === battleRunCounter) pokemonAudio.playCry(ev.species, ev.num, false);
-          }, speed === 'fast' ? 60 : 120);
+          }, speed === 'fast' ? 80 : 220);
         }
         break;
 
@@ -495,15 +495,18 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
       onImpactCallback?.();
     };
 
+    const stepStart = performance.now();
     if (speed !== 'instant' && stageAnimator && ANIMATED_EVENT_TYPES.has(ev.type)) {
-      const capMs = speed === 'fast' ? 800 : 1400;
+      const capMs = speed === 'fast' ? 950 : 2400;
       await Promise.race([
         stageAnimator(ev, vfxTrigger, speed, fireImpactOnce).catch(() => undefined),
         sleep(capMs),
       ]);
       fireImpactOnce();
-      if (extraDelayScale > 1) {
-        await sleep(Math.round(getDelayForEvent(ev, speed) * (extraDelayScale - 1)));
+      const minMs = Math.round(getDelayForEvent(ev, speed) * extraDelayScale);
+      const remaining = minMs - (performance.now() - stepStart);
+      if (remaining > 0) {
+        await sleep(remaining);
       }
     } else {
       fireImpactOnce();
@@ -661,7 +664,7 @@ export const useBattleStore = create<BattleStoreState>((set, get) => {
       const ev = state.recordedEvents[idx];
       const mult = state.replay.speedMultiplier;
       const effSpeed: PlaybackSpeed = mult >= 2 ? 'fast' : 'normal';
-      const extraDelayScale = mult < 1 ? 1.65 : 1;
+      const extraDelayScale = mult < 1 ? 1.5 : 1;
 
       await executeVisualEventStep({
         runId: battleRunCounter,

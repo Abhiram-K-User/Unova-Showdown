@@ -229,7 +229,7 @@
 }
 
 .animate-popup-pop {
-  animation: popup-pop 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: popup-pop calc(1250ms * var(--battle-anim-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes hit-flash {
@@ -242,7 +242,7 @@
 }
 
 .animate-hit {
-  animation: hit-flash 0.44s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: hit-flash calc(0.68s * var(--battle-anim-scale, 1)) cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes lunge-player {
@@ -253,7 +253,7 @@
 }
 
 .animate-lunge-player {
-  animation: lunge-player 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: lunge-player calc(0.76s * var(--battle-anim-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes lunge-opponent {
@@ -264,7 +264,7 @@
 }
 
 .animate-lunge-opponent {
-  animation: lunge-opponent 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: lunge-opponent calc(0.76s * var(--battle-anim-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes faint-drop {
@@ -273,7 +273,7 @@
 }
 
 .animate-faint {
-  animation: faint-drop 0.55s ease-in forwards;
+  animation: faint-drop calc(0.88s * var(--battle-anim-scale, 1)) ease-in forwards;
 }
 
 @keyframes send-out {
@@ -283,7 +283,7 @@
 }
 
 .animate-send-out {
-  animation: send-out 0.42s cubic-bezier(0.18, 0.89, 0.32, 1.2);
+  animation: send-out calc(0.64s * var(--battle-anim-scale, 1)) cubic-bezier(0.18, 0.89, 0.32, 1.2);
 }
 
 @keyframes encounter-flash {
@@ -293,7 +293,7 @@
 }
 
 .animate-encounter-flash {
-  animation: encounter-flash 280ms ease-out forwards;
+  animation: encounter-flash 460ms ease-out forwards;
 }
 
 @keyframes encounter-shutter-top {
@@ -309,11 +309,11 @@
 }
 
 .animate-encounter-shutter-top {
-  animation: encounter-shutter-top 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: encounter-shutter-top 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-encounter-shutter-bottom {
-  animation: encounter-shutter-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: encounter-shutter-bottom 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

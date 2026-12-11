@@ -686,11 +686,11 @@ export function SetupScreen() {
                               type="button"
                               aria-pressed={speed === sp}
                               onClick={() => setSpeed(sp)}
-                              className={`ds-focus-ring rounded-md px-2.5 py-1 text-xs font-semibold capitalize cursor-pointer ${
+                              className={`ds-focus-ring rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
                                 speed === sp ? 'bg-[#3B82F6] text-white' : 'text-[#8A94A8] hover:text-[#E6EAF2]'
                               }`}
                             >
-                              {sp}
+                              {sp === 'fast' ? 'High Speed' : sp === 'instant' ? 'Instant' : 'Normal'}
                             </button>
                           ))}
                         </div>

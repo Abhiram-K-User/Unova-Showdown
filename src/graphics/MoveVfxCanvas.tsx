@@ -146,6 +146,7 @@ export const MoveVfxCanvas = memo(
 
       const spawnParticle = (opts: Partial<PooledParticle> & { x: number; y: number }) => {
         const pool = poolRef.current;
+        const decayScale = stateRef.current.speed === 'fast' ? 1.15 : 0.7;
         for (let i = 0; i < MAX_PARTICLES; i++) {
           const p = pool[i];
           if (!p.active) {
@@ -157,7 +158,7 @@ export const MoveVfxCanvas = memo(
             p.drag = opts.drag ?? 0.97;
             p.size = opts.size ?? 4;
             p.alpha = opts.alpha ?? 1;
-            p.decay = opts.decay ?? 0.032;
+            p.decay = (opts.decay ?? 0.032) * decayScale;
             p.color = opts.color ?? '#FFFFFF';
             p.highlight = opts.highlight ?? '#FFFFFF';
             p.additive = Boolean(opts.additive);
@@ -254,7 +255,7 @@ export const MoveVfxCanvas = memo(
         const p2 = { x: Math.round(P2_POS.x * w), y: Math.round(P2_POS.y * h) };
         const src = trigger.side === 'p1' ? p1 : p2;
         const dst = trigger.side === 'p1' ? p2 : p1;
-        const speedScale = curSpeed === 'fast' ? 0.52 : 1.0;
+        const speedScale = curSpeed === 'fast' ? 0.62 : 1.65;
 
         if (isReduced) {
           if (trigger.kind === 'hit' || trigger.kind === 'move') {
@@ -291,8 +292,8 @@ export const MoveVfxCanvas = memo(
         return new Promise<void>((resolve) => {
           const now = performance.now();
           const staggerDelay =
-            (trigger.kind === 'status' || trigger.kind === 'boost') && now - lastHitTimeRef.current < 260
-              ? Math.round(160 * speedScale)
+            (trigger.kind === 'status' || trigger.kind === 'boost') && now - lastHitTimeRef.current < 320
+              ? Math.round(180 * speedScale)
               : 0;
 
           if (trigger.kind === 'move') {
@@ -368,8 +369,8 @@ export const MoveVfxCanvas = memo(
               dstY: target.y,
               age: 0,
               delayRemaining: 0,
-              duration: Math.round((trigger.isCrit || eff === 'super' ? 310 : 210) * speedScale),
-              hitStopRemaining: trigger.isCrit || eff === 'super' ? Math.round(75 * speedScale) : 0,
+              duration: Math.round((trigger.isCrit || eff === 'super' ? 380 : 290) * speedScale),
+              hitStopRemaining: trigger.isCrit || eff === 'super' ? Math.round(80 * speedScale) : 0,
               isCrit: Boolean(trigger.isCrit),
               isUnboost: false,
               effectiveness: eff,
@@ -424,7 +425,7 @@ export const MoveVfxCanvas = memo(
               dstY: target.y,
               age: 0,
               delayRemaining: 0,
-              duration: Math.round(320 * speedScale),
+              duration: Math.round(390 * speedScale),
               hitStopRemaining: 0,
               isCrit: false,
               isUnboost: false,
@@ -487,7 +488,7 @@ export const MoveVfxCanvas = memo(
               dstY: target.y,
               age: 0,
               delayRemaining: 0,
-              duration: Math.round(360 * speedScale),
+              duration: Math.round(380 * speedScale),
               hitStopRemaining: 0,
               isCrit: false,
               isUnboost: false,

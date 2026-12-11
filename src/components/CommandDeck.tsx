@@ -199,7 +199,7 @@ export function CommandDeck() {
   useEffect(() => {
     if (instantReveal || !caption) return;
     let count = 0;
-    const stepMs = speed === 'fast' ? 9 : 18;
+    const stepMs = speed === 'fast' ? 10 : 28;
     const id = setInterval(() => {
       count += 1;
       setReveal({ text: caption, count });

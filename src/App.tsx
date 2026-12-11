@@ -295,12 +295,12 @@ export function App() {
                         type="button"
                         aria-pressed={speed === sp}
                         onClick={() => setSpeed(sp)}
-                        className={`ds-focus-ring rounded-lg border py-1 text-xs font-semibold capitalize cursor-pointer ${speed === sp
+                        className={`ds-focus-ring rounded-lg border py-1 text-xs font-semibold cursor-pointer ${speed === sp
                           ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
                           : 'border-[#263045] bg-[#0B0F17] text-[#8A94A8] hover:text-[#E6EAF2]'
                           }`}
                       >
-                        {sp}
+                        {sp === 'fast' ? 'High Speed' : sp === 'instant' ? 'Instant' : 'Normal'}
                       </button>
                     ))}
                   </div>

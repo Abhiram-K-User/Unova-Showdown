@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { pokemonAudio } from '../audio/PokemonAudioEngine';
 import { dex5, TYPE_COLORS } from '../engine/Gen5Data';
@@ -131,8 +131,8 @@ const HudPlate = memo(function HudPlate({
       return;
     }
 
-    const delayMs = drop > 0 ? (speed === 'fast' ? 90 : 185) : 0;
-    const durationMs = Math.min(950, Math.max(220, Math.round((180 + drop * 8) * (speed === 'fast' ? 0.55 : 1))));
+    const delayMs = drop > 0 ? (speed === 'fast' ? 95 : 260) : 0;
+    const durationMs = Math.min(1250, Math.max(360, Math.round((340 + drop * 10) * (speed === 'fast' ? 0.48 : 1))));
     bar.style.transitionDelay = `${delayMs}ms`;
     bar.style.transitionDuration = `${durationMs}ms`;
     bar.style.width = `${hpPct}%`;
@@ -305,8 +305,8 @@ const QueuedPopupStack = memo(function QueuedPopupStack({
       for (const item of items) seenIdsRef.current.add(item.id);
     }
 
-    const staggerMs = speed === 'fast' ? 170 : 300;
-    const lifeMs = speed === 'fast' ? 540 : 900;
+    const staggerMs = speed === 'fast' ? 180 : 420;
+    const lifeMs = speed === 'fast' ? 560 : 1250;
 
     const drainNext = () => {
       timerRef.current = null;
@@ -605,7 +605,7 @@ export function BattleStage() {
         return;
       }
 
-      const s = curSpeed === 'fast' ? 0.55 : 1.0;
+      const s = curSpeed === 'fast' ? 0.55 : 1.55;
       const { movingCamera: camOn, reducedMotion: isReduced } = animOptsRef.current;
 
       const vfxPromise =
@@ -613,7 +613,7 @@ export function BattleStage() {
           ? vfxRef.current.play(trigger, onImpact)
           : new Promise<void>((resolve) => {
               onImpact?.();
-              const ms = ev.type === 'FAINT' ? Math.round(560 * s) : Math.round(280 * s);
+              const ms = ev.type === 'FAINT' ? Math.round(620 * s) : Math.round(320 * s);
               setTimeout(resolve, ms);
             });
 
@@ -719,8 +719,13 @@ export function BattleStage() {
   const p1Callouts = useMemo(() => callouts.filter((c) => c.side === 'p1'), [callouts]);
   const p2Callouts = useMemo(() => callouts.filter((c) => c.side === 'p2'), [callouts]);
 
+  const stageAnimStyle = useMemo(
+    () => ({ '--battle-anim-scale': speed === 'fast' ? 0.55 : 1 }) as CSSProperties,
+    [speed]
+  );
+
   return (
-    <div className="ds-window flex-1 min-h-0 flex flex-col">
+    <div style={stageAnimStyle} className="ds-window flex-1 min-h-0 flex flex-col">
       {/* Screen-Space Player & Opponent Pixel Sprite Team Icons */}
       <TeamIconStrip
         visualState={visualState}
