@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { pokemonAudio } from '../src/audio/PokemonAudioEngine';
 import { ARENA_CONFIGS, getDefaultArenaForDifficulty } from '../src/graphics/ArenaConfig';
 import { BattleCameraController } from '../src/graphics/BattleCameraController';
+import { getGlowStamp, getVfxCel, sampleColorRamp } from '../src/graphics/VfxCelAtlas';
+import { generateFractalBoltPoints } from '../src/graphics/VfxPrimitives';
 import { resolveMoveVfx, TYPE_VFX_PALETTE } from '../src/graphics/VfxRegistry';
 import { registerStageAnimator, useBattleStore } from '../src/store/useBattleStore';
 import type { BattleArenaId } from '../src/types/battle';
@@ -55,12 +57,46 @@ describe('Data-Driven VFX Registry, Arena Configs & Web Audio Synth', () => {
       'Normal',
     ];
     for (const type of gen5Types) {
-      expect(TYPE_VFX_PALETTE[type]).toBeDefined();
+      const pal = TYPE_VFX_PALETTE[type];
+      expect(pal).toBeDefined();
+      expect(pal.core).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(pal.deep).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(pal.celKind).toBeTruthy();
+      expect(sampleColorRamp(pal, 0)).toBe(pal.core.toLowerCase());
+      expect(sampleColorRamp(pal, 1)).toBe(pal.deep.toLowerCase());
       const spec = resolveMoveVfx('unknownmove', type, 'Special');
-      expect(spec.palette.primary).toBe(TYPE_VFX_PALETTE[type].primary);
+      expect(spec.palette.primary).toBe(pal.primary);
     }
     expect(resolveMoveVfx('tackle', 'Normal', 'Physical').archetype).toBe('contact');
     expect(resolveMoveVfx('growl', 'Normal', 'Status').archetype).toBe('status');
+  });
+
+  it('supports HD-2D cel atlas headless safety, fractal lightning geometry, and Phase 3 signature moves', () => {
+    expect(() => getVfxCel('flame', 0, TYPE_VFX_PALETTE.Fire)).not.toThrow();
+    expect(() => getGlowStamp('#FDE047')).not.toThrow();
+
+    const boltPts = generateFractalBoltPoints(100, 200, 400, 80, 24, 3, 42);
+    expect(boltPts.length).toBe(9);
+    expect(boltPts[0]).toEqual({ x: 100, y: 200 });
+    expect(boltPts[boltPts.length - 1]).toEqual({ x: 400, y: 80 });
+
+    expect(resolveMoveVfx('thunder', 'Electric', 'Special')).toMatchObject({
+      variant: 'thunderstrike',
+      aftermath: 'static',
+    });
+    expect(resolveMoveVfx('xscissor', 'Bug', 'Physical')).toMatchObject({
+      archetype: 'contact',
+      variant: 'xslash',
+    });
+    expect(resolveMoveVfx('gigadrain', 'Grass', 'Special')).toMatchObject({
+      archetype: 'projectile',
+      variant: 'drain',
+      aftermath: 'spores',
+    });
+    expect(resolveMoveVfx('blueflare', 'Fire', 'Special')).toMatchObject({
+      variant: 'stream',
+      aftermath: 'smoke',
+    });
   });
 
   it('maps Phase 2 moves across all 17 types to expressive variants', () => {

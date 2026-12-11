@@ -7,7 +7,7 @@ import { ARENA_CONFIGS } from '../graphics/ArenaConfig';
 import { BattleCameraController } from '../graphics/BattleCameraController';
 import { MoveVfxCanvas, type MoveVfxHandle } from '../graphics/MoveVfxCanvas';
 import { getIconSpriteUrl } from '../graphics/SpriteResolver';
-import { resolveMoveVfx } from '../graphics/VfxRegistry';
+import { resolveMoveVfx, TYPE_VFX_PALETTE } from '../graphics/VfxRegistry';
 import { registerStageAnimator, useBattleStore, type CalloutTone, type FloatingCallout } from '../store/useBattleStore';
 import type {
   AIDifficulty,
@@ -550,6 +550,7 @@ export function BattleStage() {
     speed,
     phase,
     stageEffect,
+    activeVfx,
     movingCamera,
     callouts,
   } = useBattleStore(
@@ -565,6 +566,7 @@ export function BattleStage() {
       speed: s.speed,
       phase: s.phase,
       stageEffect: s.stageEffect,
+      activeVfx: s.activeVfx,
       movingCamera: s.movingCamera,
       callouts: s.callouts,
     }))
@@ -573,9 +575,26 @@ export function BattleStage() {
   const reducedMotion = usePrefersReducedMotion();
   const arenaCfg = ARENA_CONFIGS[arena];
   const weather = visualState?.field.weather;
+  const activeMoveRim =
+    activeVfx?.kind === 'move' && activeVfx.moveType && TYPE_VFX_PALETTE[activeVfx.moveType]
+      ? `${TYPE_VFX_PALETTE[activeVfx.moveType].primary}AA`
+      : null;
+  const p1RimColor =
+    stageEffect.p1Anim === 'lunge' && activeMoveRim
+      ? activeMoveRim
+      : stageEffect.p1Anim === 'hit' && activeMoveRim
+        ? activeMoveRim
+        : arenaCfg.rimColor;
+  const p2RimColor =
+    stageEffect.p2Anim === 'lunge' && activeMoveRim
+      ? activeMoveRim
+      : stageEffect.p2Anim === 'hit' && activeMoveRim
+        ? activeMoveRim
+        : arenaCfg.rimColor;
 
   const [cameraCtrl] = useState(() => new BattleCameraController());
   const vfxRef = useRef<MoveVfxHandle | null>(null);
+  const backVfxCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const animOptsRef = useRef({ movingCamera, reducedMotion });
 
   useEffect(() => {
@@ -760,6 +779,12 @@ export function BattleStage() {
               }}
             />
 
+            {/* Back-Plane VFX Canvas INSIDE World (behind Pokémon sprites for true 3D depth) */}
+            <canvas
+              ref={backVfxCanvasRef}
+              className="pixelated pointer-events-none absolute inset-0 h-full w-full z-[8]"
+            />
+
             {/* Opponent Grounded Platform, Contact Shadow, Sprite & World-Space Popups */}
             <div className="absolute left-[74%] top-[46%] -translate-x-1/2 -translate-y-full z-10 flex flex-col items-center">
               {visualState && (
@@ -787,7 +812,7 @@ export function BattleStage() {
                       shiny={visualState.p2Active.shiny}
                       substitute={visualState.p2Active.substitute}
                       animState={stageEffect.p2Anim}
-                      rimColor={arenaCfg.rimColor}
+                      rimColor={p2RimColor}
                       sizeClass="h-24 w-24 sm:h-32 sm:w-32 2xl:h-40 2xl:w-40"
                     />
                   )}
@@ -818,7 +843,7 @@ export function BattleStage() {
                       shiny={visualState.p1Active.shiny}
                       substitute={visualState.p1Active.substitute}
                       animState={stageEffect.p1Anim}
-                      rimColor={arenaCfg.rimColor}
+                      rimColor={p1RimColor}
                       sizeClass="h-28 w-28 sm:h-36 sm:w-36 xl:h-40 xl:w-40 2xl:h-48 2xl:w-48"
                     />
                   )}
@@ -835,6 +860,7 @@ export function BattleStage() {
             {visualState && (
               <MoveVfxCanvas
                 ref={vfxRef}
+                backCanvasRef={backVfxCanvasRef}
                 field={visualState.field}
                 p1Conditions={visualState.p1Conditions}
                 p2Conditions={visualState.p2Conditions}
